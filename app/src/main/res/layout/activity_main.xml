@@ -3,70 +3,166 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#121417"
-    android:padding="12dp">
+    android:background="#0D0F12"
+    android:padding="8dp">
+
+    <!-- TOP CONSOLE BAR + VU METER -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:background="#1C2026"
-        android:padding="8dp">
+        android:background="#181C22"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="6dp">
+
         <TextView
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="DSP PRO CONSOLE // 10-BAND GRAPHIC EQ"
+            android:text="DSP-30 PRO // STUDIO RACK"
             android:textColor="#00E676"
             android:textStyle="bold"
-            android:textSize="14sp" />
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:id="@+id/vuMeterContainer"
+            android:layout_width="0dp"
+            android:layout_height="14dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:layout_marginHorizontal="12dp"
+            android:background="#090A0C"
+            android:padding="2dp" />
+
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switchPower"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="DSP ACTIVE "
-            android:textColor="#FFFFFF"
+            android:text="BYPASS / ON "
+            android:textColor="#ECEFF1"
+            android:textSize="11sp"
             android:checked="true" />
     </LinearLayout>
-    <LinearLayout
-        android:id="@+id/eqContainer"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="horizontal"
-        android:gravity="center"
-        android:layout_marginTop="8dp"
-        android:background="#181B20"
-        android:padding="8dp" />
+
+    <!-- PRESET BAR -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:background="#1C2026"
-        android:padding="8dp"
-        android:layout_marginTop="8dp"
+        android:background="#14171C"
+        android:padding="4dp"
+        android:layout_marginTop="4dp"
         android:gravity="center_vertical">
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="BASS BOOST: "
+            android:text="PRESETS: "
+            android:textColor="#90A4AE"
+            android:textStyle="bold"
+            android:textSize="11sp"
+            android:layout_marginStart="4dp" />
+
+        <Button
+            android:id="@+id/btnFlat"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:text="FLAT"
+            android:textSize="10sp"
+            android:paddingHorizontal="10dp"
+            android:backgroundTint="#263238"
+            android:textColor="#FFFFFF"
+            android:layout_marginHorizontal="3dp" />
+
+        <Button
+            android:id="@+id/btnHoreg"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:text="DJ HOREG"
+            android:textSize="10sp"
+            android:paddingHorizontal="10dp"
+            android:backgroundTint="#D84315"
+            android:textColor="#FFFFFF"
+            android:layout_marginHorizontal="3dp" />
+
+        <Button
+            android:id="@+id/btnKoplo"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:text="DANGDUT / KOPLO"
+            android:textSize="10sp"
+            android:paddingHorizontal="10dp"
+            android:backgroundTint="#00695C"
+            android:textColor="#FFFFFF"
+            android:layout_marginHorizontal="3dp" />
+
+        <Button
+            android:id="@+id/btnVocal"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:text="CLEAR VOCAL"
+            android:textSize="10sp"
+            android:paddingHorizontal="10dp"
+            android:backgroundTint="#1565C0"
+            android:textColor="#FFFFFF"
+            android:layout_marginHorizontal="3dp" />
+    </LinearLayout>
+
+    <!-- 30-BAND GRAPHIC EQ RACK -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="4dp"
+        android:background="#12151A"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:id="@+id/eqContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="6dp" />
+    </HorizontalScrollView>
+
+    <!-- BOTTOM DSP EFFECTS RACK -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:background="#181C22"
+        android:padding="6dp"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/txtBassVal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="SUB BASS: 40%"
             android:textColor="#FFAB00"
             android:textStyle="bold"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
+
         <SeekBar
             android:id="@+id/seekBass"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:max="1000"
-            android:progress="300" />
+            android:progress="400" />
+
         <TextView
+            android:id="@+id/txtPreampVal"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="  PRE-AMP: "
+            android:text="PRE-AMP: 0dB"
             android:textColor="#00B0FF"
             android:textStyle="bold"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
+
         <SeekBar
             android:id="@+id/seekPreamp"
             android:layout_width="0dp"
@@ -74,5 +170,15 @@
             android:layout_weight="1"
             android:max="30"
             android:progress="15" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchLimiter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="LIMITER "
+            android:textColor="#FF5252"
+            android:textStyle="bold"
+            android:textSize="11sp"
+            android:checked="true" />
     </LinearLayout>
 </LinearLayout>
