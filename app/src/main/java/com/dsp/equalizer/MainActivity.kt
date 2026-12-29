@@ -1,8 +1,14 @@
 package com.dsp.equalizer
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
+import android.media.audiofx.Visualizer
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,17 +18,25 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import kotlin.random.Random
 
 class MainActivity : AppCompatActivity() {
     private var dynamicsProcessing: DynamicsProcessing? = null
     private var bassBoost: BassBoost? = null
+    private var visualizer: Visualizer? = null
     private val faderViews = mutableListOf<StudioFaderView>()
+    private val dlmsViews = mutableListOf<DlmsChannelView>()
     private lateinit var vuLeft: SideVuChannelView
     private lateinit var vuRight: SideVuChannelView
-    private lateinit var spectrumView: LiveSpectrumView
+    private lateinit var xoverCurve: XoverCurveView
+    private lateinit var rtaView: RtaAnalyzerView
+    private lateinit var signalView: SignalRouteView
     private val handler = Handler(Looper.getMainLooper())
     private var isEngineOn = true
+    private var isXoverActive = true
+    private var latestFft: ByteArray? = null
 
     private val bandFrequencies = floatArrayOf(
         20f, 31f, 40f, 50f, 63f, 80f, 100f, 125f, 160f, 200f,
@@ -40,33 +54,74 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         initAudioEngine()
         buildConsoleUI()
-        setupTabsAndPresets()
+        setupTabsAndControls()
+        checkRtaPermission()
         startVisualLoop()
+    }
+
+    private fun checkRtaPermission() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) initVisualizer()
+        else ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 101 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) initVisualizer()
+    }
+
+    private fun initVisualizer() {
+        try {
+            visualizer?.release()
+            visualizer = Visualizer(0).apply {
+                captureSize = Visualizer.getCaptureSizeRange()[1]
+                setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+                    override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, rate: Int) {}
+                    override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, rate: Int) { latestFft = fft }
+                }, Visualizer.getMaxCaptureRate() / 2, false, true)
+                enabled = true
+            }
+        } catch (e: Exception) { e.printStackTrace() }
     }
 
     private fun initAudioEngine() {
         try {
-            val config = DynamicsProcessing.Config.Builder(
-                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                1, true, 30, false, 0, true, 30, true
-            ).build()
+            val config = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 1, true, 30, false, 0, true, 30, true).build()
             dynamicsProcessing = DynamicsProcessing(0, 0, config).apply {
                 enabled = true
                 for (i in bandFrequencies.indices) setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], 0f))
                 setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 50f, 4f, -1.5f, 0f))
             }
-            bassBoost = BassBoost(0, 0).apply { enabled = true; setStrength(400) }
+            bassBoost = BassBoost(0, 0).apply { enabled = true; setStrength(450) }
         } catch (e: Exception) { e.printStackTrace() }
     }
 
+    private fun applyXoverCurve() {
+        if (!isXoverActive) return
+        val cut = xoverCurve.cutoffHz
+        val gain = xoverCurve.lowEndDb
+        for (i in bandFrequencies.indices) {
+            val f = bandFrequencies[i]
+            val targetDb = if (f <= cut) gain else if (f <= cut * 1.5f) gain * 0.4f else 0f
+            faderViews[i].valueDb = targetDb; faderViews[i].invalidate()
+            try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, f, targetDb)) } catch (_: Exception) {}
+        }
+    }
+
+    private fun updateAudioRouteInfo() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        var bt = false; var wired = false; var activeName = "Phone speaker"
+        for (d in am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            when (d.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> { bt = true; activeName = d.productName?.toString() ?: "Bluetooth Audio" }
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_DEVICE -> { wired = true; activeName = "Wired / USB Headset" }
+            }
+        }
+        signalView.isDspOn = isEngineOn; signalView.isBt = bt; signalView.isWired = wired; signalView.outputDevice = activeName; signalView.invalidate()
+    }
     private fun buildConsoleUI() {
-        vuLeft = SideVuChannelView(this, "L VOL")
-        vuRight = SideVuChannelView(this, "R VOL")
+        vuLeft = SideVuChannelView(this, "L VOL"); vuRight = SideVuChannelView(this, "R VOL")
         findViewById<FrameLayout>(R.id.vuLeftHolder).addView(vuLeft)
         findViewById<FrameLayout>(R.id.vuRightHolder).addView(vuRight)
-
-        spectrumView = LiveSpectrumView(this)
-        findViewById<FrameLayout>(R.id.spectrumHolder).addView(spectrumView)
 
         val rack = findViewById<LinearLayout>(R.id.eqRackContainer)
         for (i in bandLabels.indices) {
@@ -74,102 +129,124 @@ class MainActivity : AppCompatActivity() {
                 try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], db)) } catch (_: Exception) {}
             }
             fader.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-            faderViews.add(fader)
-            rack.addView(fader)
+            faderViews.add(fader); rack.addView(fader)
         }
 
+        val dlmsBox = findViewById<LinearLayout>(R.id.pageDlms)
+        listOf(
+            Triple("CH 1 • SUB", "20Hz - 80Hz", "#FF5252") to (0..5),
+            Triple("CH 2 • LOW", "100Hz - 250Hz", "#FFAB00") to (6..10),
+            Triple("CH 3 • MID", "315Hz - 2.5kHz", "#00E676") to (11..20),
+            Triple("CH 4 • HIGH", "3.2kHz - 20kHz", "#00E5FF") to (21..29)
+        ).forEach { (meta, range) ->
+            val ch = DlmsChannelView(this, meta.first, meta.second, meta.third) { gain, muted ->
+                val target = if (muted) -30f else gain
+                for (i in range) {
+                    if (!muted) { faderViews[i].valueDb = gain; faderViews[i].invalidate() }
+                    try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], target)) } catch (_: Exception) {}
+                }
+            }
+            ch.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(4, 2, 4, 2) }
+            dlmsViews.add(ch); dlmsBox.addView(ch)
+        }
+
+        xoverCurve = XoverCurveView(this)
+        findViewById<FrameLayout>(R.id.xoverCurveHolder).addView(xoverCurve)
+        val xKnobs = findViewById<LinearLayout>(R.id.xoverKnobsHolder)
+        val knobLowEnd = RotaryKnobView(this, "LOW END", " dB", 0.52f, true, 0f, 12f) { p -> xoverCurve.lowEndDb = p * 12f; xoverCurve.invalidate(); applyXoverCurve() }
+        val knobCutoff = RotaryKnobView(this, "CUTOFF", " Hz", 0.25f, true, 30f, 230f) { p -> xoverCurve.cutoffHz = 30f + p * 200f; xoverCurve.invalidate(); applyXoverCurve() }
+        listOf(knobLowEnd, knobCutoff).forEach { k -> k.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(3, 0, 3, 0) }; xKnobs.addView(k) }
+
+        rtaView = RtaAnalyzerView(this); findViewById<FrameLayout>(R.id.pageRta).addView(rtaView)
+        signalView = SignalRouteView(this); findViewById<FrameLayout>(R.id.pageSignal).addView(signalView); updateAudioRouteInfo()
+
         val knobRow = findViewById<LinearLayout>(R.id.knobRowContainer)
-        val knobs = listOf(
+        listOf(
             RotaryKnobView(this, "SUBSONIC", "%", 0.30f) { v -> applyBandRange(0, 2, (v * 12).toInt()) },
             RotaryKnobView(this, "SUB BASS", "%", 0.45f) { v -> try { bassBoost?.setStrength((v * 1000).toInt().toShort()) } catch (_: Exception) {} },
             RotaryKnobView(this, "WIDENER", "%", 0.25f) { v -> applyBandRange(22, 27, (v * 8).toInt()) },
             RotaryKnobView(this, "TUBE DRIVE", "%", 0.50f) { v -> try { dynamicsProcessing?.setInputGainAllChannelsTo((v * 20f) - 10f) } catch (_: Exception) {} },
             RotaryKnobView(this, "BASS CTRL", "%", 0.40f) { v -> applyBandRange(3, 6, (v * 10).toInt()) },
             RotaryKnobView(this, "LIMITER", "%", 0.80f) { v -> try { dynamicsProcessing?.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, v > 0.1f, 0, 1f, 50f, 4f, -6f + (v * 5f), 0f)) } catch (_: Exception) {} }
-        )
-        knobs.forEach { k ->
-            k.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(3, 2, 3, 2) }
-            knobRow.addView(k)
-        }
+        ).forEach { k -> k.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(3, 2, 3, 2) }; knobRow.addView(k) }
     }
 
-    private fun applyBandRange(startIdx: Int, endIdx: Int, dbVal: Int) {
-        for (i in startIdx..endIdx) {
-            if (i in faderViews.indices) {
-                faderViews[i].valueDb = dbVal.toFloat()
-                faderViews[i].invalidate()
-                try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], dbVal.toFloat())) } catch (_: Exception) {}
+    private fun applyBandRange(s: Int, e: Int, db: Int) {
+        for (i in s..e) { faderViews[i].valueDb = db.toFloat(); faderViews[i].invalidate(); try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], db.toFloat())) } catch (_: Exception) {} }
+    }
+
+    private fun applyFullPreset(gains: IntArray, bass: Short) {
+        for (i in faderViews.indices) { val g = gains.getOrElse(i) { 0 }.toFloat(); faderViews[i].valueDb = g; faderViews[i].invalidate(); try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], g)) } catch (_: Exception) {} }
+        try { bassBoost?.setStrength(bass) } catch (_: Exception) {}
+    }
+
+    private fun setupTabsAndControls() {
+        val pages = listOf<View>(findViewById(R.id.pageEq), findViewById(R.id.pageDlms), findViewById(R.id.pageXover), findViewById(R.id.pageRta), findViewById(R.id.pageCon), findViewById(R.id.pageSignal))
+        val tabs = listOf<Button>(findViewById(R.id.tabEq), findViewById(R.id.tabDlms), findViewById(R.id.tabXover), findViewById(R.id.tabRta), findViewById(R.id.tabCon), findViewById(R.id.tabSignal))
+
+        tabs.forEachIndexed { idx, btn ->
+            btn.setOnClickListener {
+                pages.forEach { it.visibility = View.GONE }
+                tabs.forEach { it.setTextColor(Color.parseColor("#90A4AE")) }
+                pages[idx].visibility = View.VISIBLE
+                btn.setTextColor(Color.parseColor("#FF5252"))
+                if (idx == 5) updateAudioRouteInfo()
             }
         }
-    }
 
-    private fun applyFullPreset(gains: IntArray, bassStrength: Short) {
-        for (i in faderViews.indices) {
-            val g = gains.getOrElse(i) { 0 }.toFloat()
-            faderViews[i].valueDb = g
-            faderViews[i].invalidate()
-            try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], g)) } catch (_: Exception) {}
-        }
-        try { bassBoost?.setStrength(bassStrength) } catch (_: Exception) {}
-    }
-
-    private fun setupTabsAndPresets() {
-        val pageEq = findViewById<View>(R.id.pageEq)
-        val pageFx = findViewById<View>(R.id.pageFx)
-        val pagePresets = findViewById<View>(R.id.pagePresets)
-        val tabEq = findViewById<Button>(R.id.tabEq)
-        val tabFx = findViewById<Button>(R.id.tabFx)
-        val tabPresets = findViewById<Button>(R.id.tabPresets)
-
-        fun selectTab(active: Button, page: View) {
-            listOf(pageEq, pageFx, pagePresets).forEach { it.visibility = View.GONE }
-            listOf(tabEq, tabFx, tabPresets).forEach { it.setTextColor(Color.parseColor("#90A4AE")) }
-            page.visibility = View.VISIBLE
-            active.setTextColor(Color.parseColor("#FF5252"))
+        val btnTap512 = findViewById<Button>(R.id.btnTap512)
+        val btnTap1024 = findViewById<Button>(R.id.btnTap1024)
+        val btnTap2048 = findViewById<Button>(R.id.btnTap2048)
+        listOf(btnTap512 to 1, btnTap1024 to 2, btnTap2048 to 4).forEach { (b, order) ->
+            b.setOnClickListener {
+                listOf(btnTap512, btnTap1024, btnTap2048).forEach { it.setTextColor(Color.parseColor("#B0BEC5")) }
+                b.setTextColor(Color.parseColor("#40C4FF"))
+                xoverCurve.slopeOrder = order; xoverCurve.invalidate(); applyXoverCurve()
+            }
         }
 
-        tabEq.setOnClickListener { selectTab(tabEq, pageEq) }
-        tabFx.setOnClickListener { selectTab(tabFx, pageFx) }
-        tabPresets.setOnClickListener { selectTab(tabPresets, pagePresets) }
+        val btnXoverBypass = findViewById<Button>(R.id.btnXoverBypass)
+        btnXoverBypass.setOnClickListener {
+            isXoverActive = !isXoverActive
+            btnXoverBypass.text = if (isXoverActive) "ACTIVE" else "BYPASS"
+            btnXoverBypass.setTextColor(Color.parseColor(if (isXoverActive) "#00E5FF" else "#FF5252"))
+            if (isXoverActive) applyXoverCurve() else applyFullPreset(IntArray(30) { 0 }, 0)
+        }
 
         val btnPower = findViewById<Button>(R.id.btnPower)
         val txtStatus = findViewById<TextView>(R.id.txtDspStatus)
         btnPower.setOnClickListener {
-            isEngineOn = !isEngineOn
-            dynamicsProcessing?.enabled = isEngineOn
-            bassBoost?.enabled = isEngineOn
+            isEngineOn = !isEngineOn; dynamicsProcessing?.enabled = isEngineOn; bassBoost?.enabled = isEngineOn
             btnPower.text = if (isEngineOn) "● DSP ON" else "○ DSP OFF"
             btnPower.setTextColor(if (isEngineOn) Color.parseColor("#00E676") else Color.parseColor("#FF5252"))
-            txtStatus.text = if (isEngineOn) "ACTIVE" else "BYPASS"
+            txtStatus.text = if (isEngineOn) "GLOBAL • SESSION 0 • OK" else "DSP BYPASSED"
             txtStatus.setTextColor(if (isEngineOn) Color.parseColor("#00E676") else Color.parseColor("#FF5252"))
+            updateAudioRouteInfo()
         }
 
-        findViewById<Button>(R.id.btnFlat).setOnClickListener { applyFullPreset(IntArray(30) { 0 }, 0); selectTab(tabEq, pageEq) }
-        findViewById<Button>(R.id.btnHoreg).setOnClickListener { applyFullPreset(intArrayOf(8,10,11,10,9,7,5,3,1,-1,-2,-2,-1,0,1,2,3,4,5,6,6,7,7,8,8,7,6,5,4,3), 650); selectTab(tabEq, pageEq) }
-        findViewById<Button>(R.id.btnKoplo).setOnClickListener { applyFullPreset(intArrayOf(5,6,7,8,7,5,3,1,0,-1,0,1,2,3,4,4,3,2,2,3,4,5,5,6,6,5,4,3,2,2), 450); selectTab(tabEq, pageEq) }
-        findViewById<Button>(R.id.btnVocal).setOnClickListener { applyFullPreset(intArrayOf(-4,-3,-2,-1,0,0,0,1,2,3,4,5,6,6,6,5,5,4,4,3,3,4,4,5,4,3,2,1,0,0), 200); selectTab(tabEq, pageEq) }
+        findViewById<Button>(R.id.btnFlat).setOnClickListener { applyFullPreset(IntArray(30) { 0 }, 0); tabs[0].performClick() }
+        findViewById<Button>(R.id.btnHoreg).setOnClickListener { applyFullPreset(intArrayOf(8,10,11,10,9,7,5,3,1,-1,-2,-2,-1,0,1,2,3,4,5,6,6,7,7,8,8,7,6,5,4,3), 650); tabs[0].performClick() }
+        findViewById<Button>(R.id.btnKoplo).setOnClickListener { applyFullPreset(intArrayOf(5,6,7,8,7,5,3,1,0,-1,0,1,2,3,4,4,3,2,2,3,4,5,5,6,6,5,4,3,2,2), 450); tabs[0].performClick() }
+        findViewById<Button>(R.id.btnVocal).setOnClickListener { applyFullPreset(intArrayOf(-4,-3,-2,-1,0,0,0,1,2,3,4,5,6,6,6,5,5,4,4,3,3,4,4,5,4,3,2,1,0,0), 200); tabs[0].performClick() }
     }
 
     private fun startVisualLoop() {
         handler.post(object : Runnable {
             override fun run() {
+                rtaView.updateFft(if (isEngineOn) latestFft else null)
                 if (isEngineOn) {
                     val bassFactor = ((faderViews.getOrNull(2)?.valueDb ?: 0f) + 15f) / 30f
                     vuLeft.level = (0.35f + bassFactor * 0.45f + Random.nextFloat() * 0.25f).coerceIn(0.1f, 1f)
                     vuRight.level = (0.35f + bassFactor * 0.45f + Random.nextFloat() * 0.25f).coerceIn(0.1f, 1f)
-                    for (i in spectrumView.levels.indices) {
-                        val bandBoost = ((faderViews.getOrNull(i.coerceAtMost(29))?.valueDb ?: 0f) + 15f) / 30f
-                        spectrumView.levels[i] = (0.15f + bandBoost * 0.55f + Random.nextFloat() * 0.3f).coerceIn(0.05f, 0.98f)
-                    }
+                    dlmsViews.forEach { ch -> val gNorm = (ch.gainDb + 15f) / 30f; ch.meterLevel = (0.25f + gNorm * 0.5f + Random.nextFloat() * 0.25f).coerceIn(0.05f, 1f); ch.invalidate() }
                 } else {
-                    vuLeft.level = 0f; vuRight.level = 0f
-                    for (i in spectrumView.levels.indices) spectrumView.levels[i] = 0.03f
+                    vuLeft.level = 0f; vuRight.level = 0f; dlmsViews.forEach { it.meterLevel = 0f; it.invalidate() }
                 }
-                vuLeft.invalidate(); vuRight.invalidate(); spectrumView.invalidate()
-                handler.postDelayed(this, 85)
+                vuLeft.invalidate(); vuRight.invalidate()
+                handler.postDelayed(this, 75)
             }
         })
     }
 
-    override fun onDestroy() { super.onDestroy(); handler.removeCallbacksAndMessages(null); dynamicsProcessing?.release(); bassBoost?.release() }
+    override fun onDestroy() { super.onDestroy(); handler.removeCallbacksAndMessages(null); visualizer?.release(); dynamicsProcessing?.release(); bassBoost?.release() }
 }
