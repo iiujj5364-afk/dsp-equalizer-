@@ -16,7 +16,7 @@
             <TextView android:id="@+id/txtDspStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="GLOBAL • SESSION 0 • OK" android:textColor="#00E676" android:textSize="9sp" android:textStyle="bold" />
         </LinearLayout>
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-        <Button android:id="@+id/btnPower" android:layout_width="wrap_content" android:layout_height="28dp" android:text="● DSP ON" android:textSize="10sp" android:textColor="#00E676" android:backgroundTint="#1E2530" android:paddingHorizontal="12dp" />
+        <Button android:id="@+id/btnPower" android:layout_width="wrap_content" android:layout_height="34dp" android:paddingVertical="0dp" android:text="● DSP ON" android:textSize="10sp" android:textColor="#00E676" android:backgroundTint="#1E2530" android:paddingHorizontal="12dp" />
     </LinearLayout>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:orientation="horizontal" android:background="#10141A" android:layout_marginTop="2dp">

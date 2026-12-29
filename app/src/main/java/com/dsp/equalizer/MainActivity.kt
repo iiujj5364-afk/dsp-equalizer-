@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.audiofx.BassBoost
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Visualizer
 import android.os.Bundle
@@ -91,7 +92,7 @@ class MainActivity : AppCompatActivity() {
                 for (i in bandFrequencies.indices) setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], 0f))
                 setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 50f, 4f, -1.5f, 0f))
             }
-            bassBoost = BassBoost(0, 0).apply { enabled = true; setStrength(450) }
+            bassBoost = BassBoost(0, 0).apply { enabled = true; setStrength(150) }; try { LoudnessEnhancer(0).apply { enabled = true; setTargetGain(500) } } catch (_: Exception) {}
         } catch (e: Exception) { e.printStackTrace() }
     }
 
@@ -132,7 +133,7 @@ class MainActivity : AppCompatActivity() {
             faderViews.add(fader); rack.addView(fader)
         }
 
-        val mBox = findViewById<LinearLayout>(R.id.pageMixer); listOf("SUB","LOW","MID","HIGH","AUX","MASTER").forEachIndexed { idx, lbl -> val s = MixerChannelStripView(this, lbl, idx==5) { db, _, _ -> if(idx==5) try { dynamicsProcessing?.setInputGainAllChannelsTo(db) } catch(_:Exception){} }; s.layoutParams = LinearLayout.LayoutParams(0,-1,1f); mBox.addView(s) }; val dlmsBox = findViewById<LinearLayout>(R.id.pageDlms)
+        val mBox = findViewById<LinearLayout>(R.id.pageMixer); listOf("SUB","LOW","MID","HIGH","AUX","MASTER").forEachIndexed { idx, lbl -> val s = MixerChannelStripView(this, lbl, idx==5) { db, _, _ -> if(idx==5) try { dynamicsProcessing?.setInputGainAllChannelsTo(db) } catch(_:Exception){} }; s.layoutParams = LinearLayout.LayoutParams(0,-1,1f); mBox.addView(s) }; val initC = intArrayOf(2,3,3,2,1,0,-1,-2,-3,-2,-1,0,1,2,3,4,5,5,6,6,7,7,8,8,7,6,6,5,4,4); for (i in 0..29) { faderViews[i].valueDb = initC[i].toFloat(); faderViews[i].invalidate(); try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], initC[i].toFloat())) } catch (_: Exception) {} }; val dlmsBox = findViewById<LinearLayout>(R.id.pageDlms)
         listOf(
             Triple("CH 1 • SUB", "20Hz - 80Hz", "#FF5252") to (0..5),
             Triple("CH 2 • LOW", "100Hz - 250Hz", "#FFAB00") to (6..10),
