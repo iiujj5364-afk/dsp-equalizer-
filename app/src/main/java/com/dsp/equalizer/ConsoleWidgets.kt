@@ -221,7 +221,7 @@ class DlmsChannelView(context: Context, val chName: String, val freqRange: Strin
         paint.style = Paint.Style.FILL; paint.color = Color.parseColor("#131820"); canvas.drawRoundRect(4f, 4f, w - 4f, h - 4f, 8f, 8f, paint)
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = Color.parseColor(if (isMuted) "#37474F" else accentHex); canvas.drawRoundRect(4f, 4f, w - 4f, h - 4f, 8f, 8f, paint)
         paint.style = Paint.Style.FILL; textPaint.typeface = Typeface.DEFAULT_BOLD; textPaint.textSize = 20f; textPaint.color = Color.parseColor(accentHex); canvas.drawText(chName, w / 2f, 28f, textPaint)
-        textPaint.typeface = Typeface.DEFAULT; textPaint.textSize = 14f; textPaint.color = Color.parseColor("#90A4AE"); canvas.drawText(freqRange, w / 2f, 46f, textPaint)
+        textPaint.typeface = Typeface.DEFAULT; textPaint.textSize = 14f; textPaint.color = Color.parseColor("#90A4AE"); canvas.drawText("$freqRange • ${dly}ms • ${if(ph)"180°" else "0°"}", w / 2f, 46f, textPaint)
 
         val muteRect = RectF(16f, 56f, w - 16f, 86f)
         paint.color = Color.parseColor(if (isMuted) "#D50000" else "#1E2631"); canvas.drawRoundRect(muteRect, 5f, 5f, paint)
@@ -245,7 +245,7 @@ class DlmsChannelView(context: Context, val chName: String, val freqRange: Strin
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
-        if (event.action == MotionEvent.ACTION_DOWN && event.y in 52f..92f) { isMuted = !isMuted; onGainChange(gainDb, isMuted); invalidate(); return true }
+        if (event.y < 52f && event.action == MotionEvent.ACTION_DOWN) { if (event.x < width/2f) ph = !ph else dly = (dly + 2) % 22; invalidate(); return true }; if (event.action == MotionEvent.ACTION_DOWN && event.y in 52f..92f) { isMuted = !isMuted; onGainChange(gainDb, isMuted); invalidate(); return true }
         if (event.y > 95f && (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE)) {
             val norm = ((event.y - 104f) / (height - 148f)).coerceIn(0f, 1f)
             gainDb = ((1f - norm) * 30f - 15f).roundToInt().toFloat(); onGainChange(gainDb, isMuted); invalidate()
