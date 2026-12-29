@@ -235,11 +235,11 @@ class MainActivity : AppCompatActivity() {
         handler.post(object : Runnable {
             override fun run() {
                 rtaView.updateFft(if (isEngineOn) latestFft else null)
-                if (isEngineOn) {
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager; val sig = if (latestFft != null) (latestFft!!.take(16).map { kotlin.math.abs(it.toInt()) }.average() / 70.0).toFloat().coerceIn(0f, 1f) else 0f; if (isEngineOn && (am.isMusicActive || sig > 0.08f)) {
                     val bassFactor = ((faderViews.getOrNull(2)?.valueDb ?: 0f) + 15f) / 30f
-                    vuLeft.level = (0.35f + bassFactor * 0.45f + Random.nextFloat() * 0.25f).coerceIn(0.1f, 1f)
-                    vuRight.level = (0.35f + bassFactor * 0.45f + Random.nextFloat() * 0.25f).coerceIn(0.1f, 1f)
-                    dlmsViews.forEach { ch -> val gNorm = (ch.gainDb + 15f) / 30f; ch.meterLevel = (0.25f + gNorm * 0.5f + Random.nextFloat() * 0.25f).coerceIn(0.05f, 1f); ch.invalidate() }
+                    vuLeft.level = (0.35f + bassFactor * 0.45f + sig * 0.55f).coerceIn(0.1f, 1f)
+                    vuRight.level = (0.35f + bassFactor * 0.45f + sig * 0.55f).coerceIn(0.1f, 1f)
+                    dlmsViews.forEach { ch -> val gNorm = (ch.gainDb + 15f) / 30f; ch.meterLevel = (0.25f + gNorm * 0.5f + sig * 0.55f).coerceIn(0.05f, 1f); ch.invalidate() }
                 } else {
                     vuLeft.level = 0f; vuRight.level = 0f; dlmsViews.forEach { it.meterLevel = 0f; it.invalidate() }
                 }
