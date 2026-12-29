@@ -212,7 +212,7 @@ class RtaAnalyzerView(context: Context) : View(context) {
 }
 
 class DlmsChannelView(context: Context, val chName: String, val freqRange: String, val accentHex: String, val onGainChange: (Float, Boolean) -> Unit) : View(context) {
-    var gainDb = 0f; var isMuted = false; var isPhase180 = false; var delayMs = 0f; var meterLevel = 0.5f
+    var gainDb = 0f; var isMuted = false; var dly = 0; var ph = false; var isPhase180 = false; var delayMs = 0f; var meterLevel = 0.5f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
@@ -297,7 +297,7 @@ class SignalRouteView(context: Context) : View(context) {
 }
 
 class MixerChannelStripView(c: Context, val t: String, val m: Boolean, val fn: (Float, Boolean, Boolean) -> Unit) : View(c) {
-    var faderDb = 0f; var isMuted = false; var isSolo = false; var meterLevel = 0.5f
+    var faderDb = 0f; var isMuted = false; var dly = 0; var ph = false; var isSolo = false; var meterLevel = 0.5f
     private val p = Paint(1); private val tp = Paint(1).apply { textAlign = Paint.Align.CENTER; textSize = 14f; color = Color.WHITE }
     override fun onDraw(cv: Canvas) { val w = width.toFloat(); val h = height.toFloat(); p.color = Color.parseColor("#141922"); cv.drawRect(2f,2f,w-2f,h-2f,p); cv.drawText(t, w/2f, 22f, tp); val cy = 40f + ((15f-faderDb)/30f)*(h-70f); p.color = Color.parseColor(if(m)"#FF5252" else "#00E5FF"); cv.drawRect(w*0.2f, cy-8f, w*0.8f, cy+8f, p); cv.drawText("${faderDb.toInt()}dB", w/2f, h-8f, tp) }
     override fun onTouchEvent(e: MotionEvent): Boolean { parent?.requestDisallowInterceptTouchEvent(true); faderDb = ((1f-((e.y-40f)/(height-70f)).coerceIn(0f,1f))*30f-15f).roundToInt().toFloat(); fn(faderDb, isMuted, isSolo); invalidate(); return true }
