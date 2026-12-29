@@ -212,7 +212,7 @@ class RtaAnalyzerView(context: Context) : View(context) {
 }
 
 class DlmsChannelView(context: Context, val chName: String, val freqRange: String, val accentHex: String, val onGainChange: (Float, Boolean) -> Unit) : View(context) {
-    var gainDb = 0f; var isMuted = false; var meterLevel = 0.5f
+    var gainDb = 0f; var isMuted = false; var isPhase180 = false; var delayMs = 0f; var meterLevel = 0.5f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
