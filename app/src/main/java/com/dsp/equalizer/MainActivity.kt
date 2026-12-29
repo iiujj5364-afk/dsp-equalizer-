@@ -132,7 +132,7 @@ class MainActivity : AppCompatActivity() {
             faderViews.add(fader); rack.addView(fader)
         }
 
-        val dlmsBox = findViewById<LinearLayout>(R.id.pageDlms)
+        val mBox = findViewById<LinearLayout>(R.id.pageMixer); listOf("SUB","LOW","MID","HIGH","AUX","MASTER").forEachIndexed { idx, lbl -> val s = MixerChannelStripView(this, lbl, idx==5) { db, _, _ -> if(idx==5) try { dynamicsProcessing?.setInputGainAllChannelsTo(db) } catch(_:Exception){} }; s.layoutParams = LinearLayout.LayoutParams(0,-1,1f); mBox.addView(s) }; val dlmsBox = findViewById<LinearLayout>(R.id.pageDlms)
         listOf(
             Triple("CH 1 • SUB", "20Hz - 80Hz", "#FF5252") to (0..5),
             Triple("CH 2 • LOW", "100Hz - 250Hz", "#FFAB00") to (6..10),
@@ -181,8 +181,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupTabsAndControls() {
-        val pages = listOf<View>(findViewById(R.id.pageEq), findViewById(R.id.pageDlms), findViewById(R.id.pageXover), findViewById(R.id.pageRta), findViewById(R.id.pageCon), findViewById(R.id.pageSignal))
-        val tabs = listOf<Button>(findViewById(R.id.tabEq), findViewById(R.id.tabDlms), findViewById(R.id.tabXover), findViewById(R.id.tabRta), findViewById(R.id.tabCon), findViewById(R.id.tabSignal))
+        val pages = listOf<View>(findViewById(R.id.pageEq), findViewById(R.id.pageMixer), findViewById(R.id.pageDlms), findViewById(R.id.pageXover), findViewById(R.id.pageRta), findViewById(R.id.pageCon), findViewById(R.id.pageSignal))
+        val tabs = listOf<Button>(findViewById(R.id.tabEq), findViewById(R.id.tabMixer), findViewById(R.id.tabDlms), findViewById(R.id.tabXover), findViewById(R.id.tabRta), findViewById(R.id.tabCon), findViewById(R.id.tabSignal))
 
         tabs.forEachIndexed { idx, btn ->
             btn.setOnClickListener {
@@ -190,7 +190,7 @@ class MainActivity : AppCompatActivity() {
                 tabs.forEach { it.setTextColor(Color.parseColor("#90A4AE")) }
                 pages[idx].visibility = View.VISIBLE
                 btn.setTextColor(Color.parseColor("#FF5252"))
-                if (idx == 5) updateAudioRouteInfo()
+                if (idx == 6) updateAudioRouteInfo()
             }
         }
 
