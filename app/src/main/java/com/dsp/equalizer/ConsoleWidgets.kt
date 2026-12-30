@@ -60,7 +60,7 @@ class SideVuChannelView(context: Context, val sideLabel: String) : View(context)
             paint.color = if (i < activeCount) when { i < 14 -> Color.parseColor("#00E676"); i < 19 -> Color.parseColor("#FFEA00"); else -> Color.parseColor("#FF1744") } else Color.parseColor("#212832")
             canvas.drawRoundRect(7f, y1, w - 7f, y2, 2f, 2f, paint)
         }
-        textPaint.textSize = 15f; textPaint.color = Color.parseColor("#00E5FF"); canvas.drawText("+0 dB", w / 2f, h - 6f, textPaint)
+        textPaint.textSize = 15f; textPaint.color = if (level > 0.92f) Color.parseColor("#FF1744") else Color.parseColor("#00E5FF"); canvas.drawText(if (level > 0.92f) "CLIP" else "+0 dB", w / 2f, h - 6f, textPaint)
     }
 }
 
@@ -170,23 +170,28 @@ class XoverCurveView(context: Context) : View(context) {
 }
 
 class RtaAnalyzerView(context: Context) : View(context) {
-    val bandCount = 48
-    val levels = FloatArray(bandCount) { 0.05f }
-    val peaks = FloatArray(bandCount) { 0.05f }
+    val bandCount = 48; val levels = FloatArray(bandCount) { 0.05f }; val peaks = FloatArray(bandCount) { 0.05f }
+    var showPeak = true; var isLineMode = false; var maxFreqStr = "20Hz"; var maxDbStr = "-48dB"
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1C242E"); strokeWidth = 1.5f }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#90A4AE"); textSize = 15f; typeface = Typeface.MONOSPACE }
     private val peakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF5252") }
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#00E5FF"); strokeWidth = 4f; style = Paint.Style.STROKE }
 
     fun updateFft(fftBytes: ByteArray?) {
-        if (fftBytes != null && fftBytes.size >= bandCount * 2) {
+        var maxIdx = 0; var maxVal = 0f
+        if (fftBytes != null && fftBytes.size >= 128) {
+            val maxBin = (fftBytes.size / 2) - 1
             for (i in 0 until bandCount) {
-                val idx = (i + 1) * 2
-                val mag = hypot(fftBytes[idx].toFloat(), fftBytes[idx + 1].toFloat())
-                val norm = (ln(1f + mag) / 4.8f).coerceIn(0.03f, 1f)
-                levels[i] = levels[i] * 0.45f + norm * 0.55f
-                peaks[i] = if (levels[i] > peaks[i]) levels[i] else (peaks[i] - 0.015f).coerceAtLeast(levels[i])
+                val frac = i / (bandCount - 1f); val bin = (1 + (maxBin - 1) * frac.pow(1.85f)).toInt().coerceIn(1, maxBin)
+                val mag = hypot(fftBytes[bin * 2].toFloat(), fftBytes[bin * 2 + 1].toFloat())
+                val norm = ((ln(1f + mag) / 5.4f) * (0.72f + frac * 0.55f)).coerceIn(0.03f, 0.96f)
+                levels[i] = levels[i] * 0.45f + norm * 0.55f; peaks[i] = if (levels[i] > peaks[i]) levels[i] else (peaks[i] - 0.015f).coerceAtLeast(levels[i])
+                if (levels[i] > maxVal) { maxVal = levels[i]; maxIdx = i }
             }
+            val hz = (20.0 * (1000.0).pow(maxIdx / (bandCount - 1.0))).toInt()
+            maxFreqStr = if (hz >= 1000) String.format("%.1fkHz", hz / 1000f) else "${hz}Hz"
+            maxDbStr = "${((maxVal - 1f) * 48f).toInt()}dB"
         } else {
             for (i in 0 until bandCount) { levels[i] = (levels[i] * 0.85f).coerceAtLeast(0.03f); peaks[i] = (peaks[i] - 0.01f).coerceAtLeast(levels[i]) }
         }
@@ -194,20 +199,33 @@ class RtaAnalyzerView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat(); val leftPad = 46f; val botPad = 26f; val topPad = 14f; val chartH = h - topPad - botPad; val chartW = w - leftPad - 12f
+        val w = width.toFloat(); val h = height.toFloat(); val leftPad = 46f; val botPad = 26f; val topPad = 36f; val chartH = h - topPad - botPad; val chartW = w - leftPad - 12f
         bgPaint.color = Color.parseColor("#090C10"); canvas.drawRoundRect(4f, 4f, w - 4f, h - 4f, 8f, 8f, bgPaint)
-        val dbMarks = arrayOf("0dB", "-12", "-24", "-36", "-48")
+        textPaint.textSize = 15f; textPaint.color = Color.parseColor("#00E676"); canvas.drawText("MAX: $maxFreqStr ($maxDbStr)", leftPad, 24f, textPaint)
+        bgPaint.color = Color.parseColor("#1E2631")
+        canvas.drawRoundRect(w - 255f, 6f, w - 175f, 30f, 4f, 4f, bgPaint); textPaint.color = Color.parseColor("#00E5FF"); canvas.drawText(if (isLineMode) "LINE" else "BAR", w - 236f, 23f, textPaint)
+        canvas.drawRoundRect(w - 168f, 6f, w - 82f, 30f, 4f, 4f, bgPaint); textPaint.color = Color.parseColor(if (showPeak) "#FFD54F" else "#78909C"); canvas.drawText(if (showPeak) "PK:ON" else "PK:OFF", w - 154f, 23f, textPaint)
+        canvas.drawRoundRect(w - 75f, 6f, w - 12f, 30f, 4f, 4f, bgPaint); textPaint.color = Color.parseColor("#FF5252"); canvas.drawText("RST", w - 58f, 23f, textPaint)
+        val dbMarks = arrayOf("0dB", "-12", "-24", "-36", "-48"); textPaint.color = Color.parseColor("#90A4AE")
         for (i in dbMarks.indices) { val y = topPad + (chartH * i / 4f); canvas.drawLine(leftPad, y, w - 12f, y, gridPaint); canvas.drawText(dbMarks[i], 6f, y + 5f, textPaint) }
         val freqMarks = arrayOf("20Hz", "60Hz", "150Hz", "400Hz", "1kHz", "3kHz", "8kHz", "20kHz")
         for (i in freqMarks.indices) { val x = leftPad + (chartW * i / (freqMarks.size - 1f)); canvas.drawLine(x, topPad, x, topPad + chartH, gridPaint); canvas.drawText(freqMarks[i], (x - 16f).coerceAtLeast(leftPad), h - 6f, textPaint) }
-        val barW = chartW / bandCount
+        val barW = chartW / bandCount; val path = Path()
         bgPaint.shader = LinearGradient(0f, topPad, 0f, topPad + chartH, intArrayOf(Color.parseColor("#FF1744"), Color.parseColor("#FFEA00"), Color.parseColor("#00E676"), Color.parseColor("#00B0FF")), floatArrayOf(0f, 0.25f, 0.55f, 1f), Shader.TileMode.CLAMP)
         for (i in 0 until bandCount) {
-            val x1 = leftPad + i * barW + 1.5f; val x2 = x1 + barW - 3f; val bh = levels[i] * chartH
-            canvas.drawRect(x1, topPad + chartH - bh, x2, topPad + chartH, bgPaint)
-            val py = topPad + chartH - (peaks[i] * chartH); canvas.drawRect(x1, py - 3f, x2, py, peakPaint)
+            val x1 = leftPad + i * barW + 1.5f; val x2 = x1 + barW - 3f; val bh = levels[i] * chartH; val yTop = topPad + chartH - bh
+            if (!isLineMode) canvas.drawRect(x1, yTop, x2, topPad + chartH, bgPaint) else if (i == 0) path.moveTo((x1 + x2) / 2f, yTop) else path.lineTo((x1 + x2) / 2f, yTop)
+            if (showPeak) { val py = topPad + chartH - (peaks[i] * chartH); canvas.drawRect(x1, py - 3f, x2, py, peakPaint) }
         }
-        bgPaint.shader = null
+        bgPaint.shader = null; if (isLineMode) canvas.drawPath(path, linePaint)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.action == MotionEvent.ACTION_DOWN && e.y < 36f) {
+            when { e.x > width - 78f -> { for (i in 0 until bandCount) peaks[i] = levels[i] }; e.x > width - 170f -> showPeak = !showPeak; e.x > width - 258f -> isLineMode = !isLineMode }
+            invalidate(); return true
+        }
+        return true
     }
 }
 
@@ -296,9 +314,36 @@ class SignalRouteView(context: Context) : View(context) {
     }
 }
 
-class MixerChannelStripView(c: Context, val t: String, val m: Boolean, val fn: (Float, Boolean, Boolean) -> Unit) : View(c) {
-    var faderDb = 0f; var isMuted = false; var dly = 0; var ph = false; var isSolo = false; var meterLevel = 0.5f
-    private val p = Paint(1); private val tp = Paint(1).apply { textAlign = Paint.Align.CENTER; textSize = 14f; color = Color.WHITE }
-    override fun onDraw(cv: Canvas) { val w = width.toFloat(); val h = height.toFloat(); p.color = Color.parseColor("#141922"); cv.drawRect(2f,2f,w-2f,h-2f,p); cv.drawText(t, w/2f, 22f, tp); val cy = 40f + ((15f-faderDb)/30f)*(h-70f); p.color = Color.parseColor(if(m)"#FF5252" else "#00E5FF"); cv.drawRect(w*0.2f, cy-8f, w*0.8f, cy+8f, p); cv.drawText("${faderDb.toInt()}dB", w/2f, h-8f, tp) }
-    override fun onTouchEvent(e: MotionEvent): Boolean { parent?.requestDisallowInterceptTouchEvent(true); faderDb = ((1f-((e.y-40f)/(height-70f)).coerceIn(0f,1f))*30f-15f).roundToInt().toFloat(); fn(faderDb, isMuted, isSolo); invalidate(); return true }
+class MixerChannelStripView(c: Context, val title: String, val accentHex: String = "#00E5FF", val onStateChange: (Float, Boolean, Boolean) -> Unit) : View(c) {
+    var faderDb = 0f; var isMuted = false; var isSolo = false; var meterLevel = 0f
+    private val paint = Paint(1); private val tp = Paint(1).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    override fun onDraw(cv: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        paint.style = Paint.Style.FILL; paint.color = Color.parseColor("#131820"); cv.drawRoundRect(4f,4f,w-4f,h-4f,8f,8f,paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = Color.parseColor(if(isSolo)"#FFD54F" else if(isMuted)"#37474F" else accentHex); cv.drawRoundRect(4f,4f,w-4f,h-4f,8f,8f,paint)
+        paint.style = Paint.Style.FILL; tp.textSize = 16f; tp.color = Color.parseColor(accentHex); cv.drawText(title, w/2f, 24f, tp)
+        val bw = (w - 24f) / 2f
+        paint.color = Color.parseColor(if(isMuted)"#D50000" else "#1E2631"); cv.drawRoundRect(10f,34f,10f+bw,62f,4f,4f,paint)
+        tp.textSize = 14f; tp.color = Color.WHITE; cv.drawText("M", 10f+bw/2f, 54f, tp)
+        paint.color = Color.parseColor(if(isSolo)"#FFB300" else "#1E2631"); cv.drawRoundRect(14f+bw,34f,w-10f,62f,4f,4f,paint)
+        tp.color = if(isSolo) Color.BLACK else Color.WHITE; cv.drawText("S", 14f+bw+bw/2f, 54f, tp)
+        val tTop = 76f; val tBot = h - 34f; val tH = tBot - tTop; val fx = w * 0.36f; val mx = w * 0.70f
+        paint.color = Color.parseColor("#080A0E"); cv.drawRoundRect(fx-4f,tTop,fx+4f,tBot,3f,3f,paint)
+        val cy = tTop + ((15f - faderDb) / 30f) * tH
+        paint.color = Color.parseColor("#546E7A"); cv.drawRoundRect(fx-16f,cy-10f,fx+16f,cy+10f,4f,4f,paint)
+        paint.color = Color.parseColor(if(isMuted)"#FF5252" else accentHex); cv.drawRect(fx-14f,cy-2f,fx+14f,cy+2f,paint)
+        val segs = 14; val sh = tH / segs; val act = if(isMuted) 0 else (meterLevel * segs).toInt()
+        for (i in 0 until segs) {
+            paint.color = if(i < act) (if(i<9) Color.parseColor("#00E676") else if(i<12) Color.parseColor("#FFEA00") else Color.parseColor("#FF1744")) else Color.parseColor("#1D242E")
+            cv.drawRoundRect(mx-8f, tBot-(i+1)*sh+2f, mx+8f, tBot-i*sh-2f, 2f, 2f, paint)
+        }
+        tp.textSize = 15f; tp.color = if(isMuted) Color.parseColor("#FF5252") else Color.parseColor("#00E676")
+        cv.drawText(if(isMuted)"MUTE" else "${if(faderDb>0)"+" else ""}${faderDb.toInt()}dB", w/2f, h-10f, tp)
+    }
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        parent?.requestDisallowInterceptTouchEvent(true)
+        if (e.action == MotionEvent.ACTION_DOWN && e.y in 30f..68f) { if(e.x < width/2f) isMuted = !isMuted else isSolo = !isSolo; onStateChange(faderDb, isMuted, isSolo); invalidate(); return true }
+        if (e.y > 70f && (e.action == MotionEvent.ACTION_DOWN || e.action == MotionEvent.ACTION_MOVE)) { faderDb = ((1f-((e.y-76f)/(height-110f)).coerceIn(0f,1f))*30f-15f).roundToInt().toFloat(); onStateChange(faderDb, isMuted, isSolo); invalidate() }
+        return true
+    }
 }

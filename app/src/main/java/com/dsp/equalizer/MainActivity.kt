@@ -27,7 +27,7 @@ class MainActivity : AppCompatActivity() {
     private var dynamicsProcessing: DynamicsProcessing? = null
     private var bassBoost: BassBoost? = null
     private var visualizer: Visualizer? = null
-    private val faderViews = mutableListOf<StudioFaderView>()
+    private val faderViews = mutableListOf<StudioFaderView>(); private val mixerViews = mutableListOf<MixerChannelStripView>()
     private val dlmsViews = mutableListOf<DlmsChannelView>()
     private lateinit var vuLeft: SideVuChannelView
     private lateinit var vuRight: SideVuChannelView
@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun initAudioEngine() {
         try {
-            val config = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 1, true, 30, false, 0, true, 30, true).build()
+            val config = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, 30, false, 0, true, 30, true).build()
             dynamicsProcessing = DynamicsProcessing(0, 0, config).apply {
                 enabled = true
                 for (i in bandFrequencies.indices) setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], 0f))
@@ -108,7 +108,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateAudioRouteInfo() {
+    private fun updateAudioRouteInfo();loadState() {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         var bt = false; var wired = false; var activeName = "Phone speaker"
         for (d in am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
@@ -133,7 +133,7 @@ class MainActivity : AppCompatActivity() {
             faderViews.add(fader); rack.addView(fader)
         }
 
-        val mBox = findViewById<LinearLayout>(R.id.pageMixer); listOf("SUB","LOW","MID","HIGH","AUX","MASTER").forEachIndexed { idx, lbl -> val s = MixerChannelStripView(this, lbl, idx==5) { db, _, _ -> if(idx==5) try { dynamicsProcessing?.setInputGainAllChannelsTo(db) } catch(_:Exception){} }; s.layoutParams = LinearLayout.LayoutParams(0,-1,1f); mBox.addView(s) }; val initC = intArrayOf(8,10,11,10,8,6,4,1,-2,-3,-2,0,1,2,3,3,4,4,5,5,6,6,7,7,6,5,5,4,3,3); for (i in 0..29) { faderViews[i].valueDb = initC[i].toFloat(); faderViews[i].invalidate(); try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], initC[i].toFloat())) } catch (_: Exception) {} }; val dlmsBox = findViewById<LinearLayout>(R.id.pageDlms)
+        val mBox = findViewById<LinearLayout>(R.id.pageMixer); listOf("SUB" to "#FF5252","LOW" to "#FFAB00","MID" to "#00E676","HIGH" to "#00E5FF","AUX" to "#B388FF","MASTER" to "#FF4081").forEach { (l,c) -> val s = MixerChannelStripView(this,l,c) { _,_,_ -> syncMixer() }; s.layoutParams = LinearLayout.LayoutParams(0,-1,1f); mixerViews.add(s); mBox.addView(s) }; val initC = intArrayOf(8,10,11,10,8,6,4,1,-2,-3,-2,0,1,2,3,3,4,4,5,5,6,6,7,7,6,5,5,4,3,3); for (i in 0..29) { faderViews[i].valueDb = initC[i].toFloat(); faderViews[i].invalidate(); try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], initC[i].toFloat())) } catch (_: Exception) {} }; val dlmsBox = findViewById<LinearLayout>(R.id.pageDlms)
         listOf(
             Triple("CH 1 • SUB", "20Hz - 80Hz", "#FF5252") to (0..5),
             Triple("CH 2 • LOW", "100Hz - 250Hz", "#FFAB00") to (6..10),
@@ -154,12 +154,12 @@ class MainActivity : AppCompatActivity() {
         xoverCurve = XoverCurveView(this)
         findViewById<FrameLayout>(R.id.xoverCurveHolder).addView(xoverCurve)
         val xKnobs = findViewById<LinearLayout>(R.id.xoverKnobsHolder)
-        val knobLowEnd = RotaryKnobView(this, "LOW END", " dB", 0.52f, true, 0f, 12f) { p -> xoverCurve.lowEndDb = p * 12f; xoverCurve.invalidate(); applyXoverCurve() }
+        val knobHpf = RotaryKnobView(this, "HPF CUT", " Hz", 0.22f, false, 15f, 60f) { p -> xoverCurve.hpfHz = 15f + p * 45f; xoverCurve.invalidate(); applyXoverCurve() }; val knobLowEnd = RotaryKnobView(this, "LOW END", " dB", 0.40f, true, 0f, 12f) { p -> xoverCurve.lowEndDb = p * 12f; xoverCurve.invalidate(); applyXoverCurve() }
         val knobCutoff = RotaryKnobView(this, "CUTOFF", " Hz", 0.25f, true, 30f, 230f) { p -> xoverCurve.cutoffHz = 30f + p * 200f; xoverCurve.invalidate(); applyXoverCurve() }
-        listOf(knobLowEnd, knobCutoff).forEach { k -> k.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(3, 0, 3, 0) }; xKnobs.addView(k) }
+        listOf(knobHpf, knobLowEnd, knobCutoff).forEach { k -> k.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(3, 0, 3, 0) }; xKnobs.addView(k) }
 
         rtaView = RtaAnalyzerView(this); findViewById<FrameLayout>(R.id.pageRta).addView(rtaView)
-        signalView = SignalRouteView(this); findViewById<FrameLayout>(R.id.pageSignal).addView(signalView); updateAudioRouteInfo()
+        signalView = SignalRouteView(this); findViewById<FrameLayout>(R.id.pageSignal).addView(signalView); updateAudioRouteInfo();loadState()
 
         val knobRow = findViewById<LinearLayout>(R.id.knobRowContainer)
         listOf(
@@ -172,6 +172,7 @@ class MainActivity : AppCompatActivity() {
         ).forEach { k -> k.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(3, 2, 3, 2) }; knobRow.addView(k) }
     }
 
+    private fun syncMixer() { val s=mixerViews.take(5).any{it.isSolo}; val r=listOf(0..4,5..10,11..20,21..29,14..24); mixerViews.getOrNull(5)?.let{m->try{dynamicsProcessing?.setInputGainAllChannelsTo(if(m.isMuted)-45f else m.faderDb)}catch(_:Exception){}}; val g=FloatArray(30){faderViews[it].valueDb}; val a=BooleanArray(30){true}; for(c in 0..4){val st=mixerViews.getOrNull(c)?:continue; val off=st.isMuted||(s&&!st.isSolo); for(b in r[c]){if(off)a[b]=false else if(a[b])g[b]=(g[b]+st.faderDb).coerceIn(-24f,18f)}}; for(i in 0..29)try{dynamicsProcessing?.setPreEqBandAllChannelsTo(i,DynamicsProcessing.EqBand(true,bandFrequencies[i],if(a[i])g[i] else -35f))}catch(_:Exception){} }
     private fun applyBandRange(s: Int, e: Int, db: Int) {
         for (i in s..e) { faderViews[i].valueDb = db.toFloat(); faderViews[i].invalidate(); try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], db.toFloat())) } catch (_: Exception) {} }
     }
@@ -191,7 +192,7 @@ class MainActivity : AppCompatActivity() {
                 tabs.forEach { it.setTextColor(Color.parseColor("#90A4AE")) }
                 pages[idx].visibility = View.VISIBLE
                 btn.setTextColor(Color.parseColor("#FF5252"))
-                if (idx == 6) updateAudioRouteInfo()
+                if (idx == 6) updateAudioRouteInfo();loadState()
             }
         }
 
@@ -222,7 +223,7 @@ class MainActivity : AppCompatActivity() {
             btnPower.setTextColor(if (isEngineOn) Color.parseColor("#00E676") else Color.parseColor("#FF5252"))
             txtStatus.text = if (isEngineOn) "GLOBAL • SESSION 0 • OK" else "DSP BYPASSED"
             txtStatus.setTextColor(if (isEngineOn) Color.parseColor("#00E676") else Color.parseColor("#FF5252"))
-            updateAudioRouteInfo()
+            updateAudioRouteInfo();loadState()
         }
 
         findViewById<Button>(R.id.btnFlat).setOnClickListener { applyFullPreset(IntArray(30) { 0 }, 0); tabs[0].performClick() }
@@ -239,7 +240,7 @@ class MainActivity : AppCompatActivity() {
                     val bassFactor = ((faderViews.getOrNull(2)?.valueDb ?: 0f) + 15f) / 30f
                     vuLeft.level = (0.35f + bassFactor * 0.45f + sig * 0.55f).coerceIn(0.1f, 1f)
                     vuRight.level = (0.35f + bassFactor * 0.45f + sig * 0.55f).coerceIn(0.1f, 1f)
-                    dlmsViews.forEach { ch -> val gNorm = (ch.gainDb + 15f) / 30f; ch.meterLevel = (0.25f + gNorm * 0.5f + sig * 0.55f).coerceIn(0.05f, 1f); ch.invalidate() }
+                    dlmsViews.forEach { ch -> val gNorm = (ch.gainDb + 15f) / 30f; ch.meterLevel = (0.25f + gNorm * 0.5f + sig * 0.55f).coerceIn(0.05f, 1f); ch.invalidate() }; val anyS=mixerViews.take(5).any{it.isSolo}; val mOff=mixerViews.getOrNull(5)?.isMuted==true; mixerViews.forEachIndexed{idx,st->st.meterLevel=if(mOff||st.isMuted||(idx<5&&anyS&&!st.isSolo))0f else (0.22f+((st.faderDb+15f)/30f)*0.52f+sig*0.52f).coerceIn(0.05f,1f);st.invalidate()}
                 } else {
                     vuLeft.level = 0f; vuRight.level = 0f; dlmsViews.forEach { it.meterLevel = 0f; it.invalidate() }
                 }
@@ -249,5 +250,8 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun saveState(){val sp=getSharedPreferences("dsp_prefs",MODE_PRIVATE).edit();faderViews.forEachIndexed{i,v->sp.putFloat("eq_$i",v.valueDb)};mixerViews.forEachIndexed{i,m->sp.putFloat("mx_$i",m.faderDb);sp.putBoolean("mx_m_$i",m.isMuted);sp.putBoolean("mx_s_$i",m.isSolo)};sp.apply()}
+    private fun loadState(){val sp=getSharedPreferences("dsp_prefs",MODE_PRIVATE);if(!sp.contains("eq_0"))return;faderViews.forEachIndexed{i,v->v.valueDb=sp.getFloat("eq_$i",0f);v.invalidate()};mixerViews.forEachIndexed{i,m->m.faderDb=sp.getFloat("mx_$i",0f);m.isMuted=sp.getBoolean("mx_m_$i",false);m.isSolo=sp.getBoolean("mx_s_$i",false);m.invalidate()};syncMixer()}
+    override fun onPause(){super.onPause();saveState()}
     override fun onDestroy() { super.onDestroy(); handler.removeCallbacksAndMessages(null); visualizer?.release(); dynamicsProcessing?.release(); bassBoost?.release() }
 }
