@@ -124,11 +124,11 @@ class MainActivity : AppCompatActivity() {
 
         val mBox = findViewById<LinearLayout>(R.id.pageMixer); listOf("SUB" to "#FF5252","LOW" to "#FFAB00","MID" to "#00E676","HIGH" to "#00E5FF","AUX" to "#B388FF","MASTER" to "#FF4081").forEach { (l,c) -> val s = MixerChannelStripView(this,l,c) { _,_,_ -> syncMixer() }; s.layoutParams = LinearLayout.LayoutParams(0,-1,1f); mixerViews.add(s); mBox.addView(s) }; val initC = intArrayOf(8,10,11,10,8,6,4,1,-2,-3,-2,0,1,2,3,3,4,4,5,5,6,6,7,7,6,5,5,4,3,3); for (i in 0..29) { faderViews[i].valueDb = initC[i].toFloat(); faderViews[i].invalidate(); try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], initC[i].toFloat())) } catch (_: Exception) {} }; val dlmsBox = findViewById<LinearLayout>(R.id.pageDlms)
         listOf(
-            Triple("CH 1 • SUB", "20Hz - 80Hz", "#FF5252") to (0..5),
-            Triple("CH 2 • LOW", "100Hz - 250Hz", "#FFAB00") to (6..10),
-            Triple("CH 3 • MID", "315Hz - 2.5kHz", "#00E676") to (11..20),
-            Triple("CH 4 • HIGH", "3.2kHz - 20kHz", "#00E5FF") to (21..29)
-        ).forEach { (meta, _) ->
+            Triple("CH 1 • SUB", listOf("20Hz - 63Hz" to (0..4), "20Hz - 80Hz" to (0..5), "20Hz - 100Hz" to (0..6), "20Hz - 125Hz" to (0..7)), "#FF5252"),
+            Triple("CH 2 • LOW", listOf("80Hz - 200Hz" to (5..9), "100Hz - 250Hz" to (6..10), "125Hz - 315Hz" to (7..11), "160Hz - 400Hz" to (8..12)), "#FFAB00"),
+            Triple("CH 3 • MID", listOf("250Hz - 2kHz" to (10..19), "315Hz - 2.5kHz" to (11..20), "400Hz - 3.2kHz" to (12..21), "500Hz - 4kHz" to (13..22)), "#00E676"),
+            Triple("CH 4 • HIGH", listOf("2.5kHz - 20kHz" to (20..29), "3.2kHz - 20kHz" to (21..29), "4kHz - 20kHz" to (22..29), "5kHz - 20kHz" to (23..29)), "#00E5FF")
+        ).forEach { meta ->
             val ch = DlmsChannelView(this, meta.first, meta.second, meta.third) { _, _, dly, _, lim -> try { dynamicsProcessing?.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, lim, 0, 1f + dly.toFloat(), 50f, if (lim) 6f else 1f, if (lim) -1.5f else 0f, 0f)) } catch (_: Exception) {}; updateMasterDspChain() }
             ch.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(4, 2, 4, 2) }
             dlmsViews.add(ch); dlmsBox.addView(ch)
@@ -159,7 +159,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateMasterDspChain() {
         val solo = mixerViews.take(5).any { it.isSolo }
         val mxRng = listOf(0..4, 5..10, 11..20, 21..29, 14..24)
-        val dlRng = listOf(0..5, 6..10, 11..20, 21..29)
+        val dlRng = dlmsViews.map { it.activeRange }
         mixerViews.getOrNull(5)?.let { m -> try { dynamicsProcessing?.setInputGainAllChannelsTo(if (m.isMuted) -45f else m.faderDb) } catch (_: Exception) {} }
         val cut = xoverCurve.cutoffHz; val hpf = xoverCurve.hpfHz; val xGain = if (isXoverActive) xoverCurve.lowEndDb else 0f
         for (i in 0..29) {
