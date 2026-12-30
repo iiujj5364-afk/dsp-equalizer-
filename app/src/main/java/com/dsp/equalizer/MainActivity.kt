@@ -172,7 +172,24 @@ class MainActivity : AppCompatActivity() {
         ).forEach { k -> k.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(3, 2, 3, 2) }; knobRow.addView(k) }
     }
 
-    private fun syncMixer() { val s=mixerViews.take(5).any{it.isSolo}; val r=listOf(0..4,5..10,11..20,21..29,14..24); mixerViews.getOrNull(5)?.let{m->try{dynamicsProcessing?.setInputGainAllChannelsTo(if(m.isMuted)-45f else m.faderDb)}catch(_:Exception){}}; val g=FloatArray(30){faderViews[it].valueDb}; val a=BooleanArray(30){true}; for(c in 0..4){val st=mixerViews.getOrNull(c)?:continue; val off=st.isMuted||(s&&!st.isSolo); for(b in r[c]){if(off)a[b]=false else if(a[b])g[b]=(g[b]+st.faderDb).coerceIn(-24f,18f)}}; for(i in 0..29)try{dynamicsProcessing?.setPreEqBandAllChannelsTo(i,DynamicsProcessing.EqBand(true,bandFrequencies[i],if(a[i])g[i] else -35f))}catch(_:Exception){} }
+    private fun oldSyncMixer() { val s=mixerViews.take(5).any{it.isSolo}; val r=listOf(0..4,5..10,11..20,21..29,14..24); mixerViews.getOrNull(5)?.let{m->try{dynamicsProcessing?.setInputGainAllChannelsTo(if(m.isMuted)-45f else m.faderDb)}catch(_:Exception){}}; val g=FloatArray(30){faderViews[it].valueDb}; val a=BooleanArray(30){true}; for(c in 0..4){val st=mixerViews.getOrNull(c)?:continue; val off=st.isMuted||(s&&!st.isSolo); for(b in r[c]){if(off)a[b]=false else if(a[b])g[b]=(g[b]+st.faderDb).coerceIn(-24f,18f)}}; for(i in 0..29)try{dynamicsProcessing?.setPreEqBandAllChannelsTo(i,DynamicsProcessing.EqBand(true,bandFrequencies[i],if(a[i])g[i] else -35f))}catch(_:Exception){} }
+    private fun updateMasterDspChain() {
+        val solo = mixerViews.take(5).any { it.isSolo }
+        val mxRng = listOf(0..4, 5..10, 11..20, 21..29, 14..24)
+        val dlRng = listOf(0..5, 6..10, 11..20, 21..29)
+        mixerViews.getOrNull(5)?.let { m -> try { dynamicsProcessing?.setInputGainAllChannelsTo(if (m.isMuted) -45f else m.faderDb) } catch (_: Exception) {} }
+        val cut = xoverCurve.cutoffHz; val hpf = xoverCurve.hpfHz; val xGain = if (isXoverActive) xoverCurve.lowEndDb else 0f
+        for (i in 0..29) {
+            val f = bandFrequencies[i]
+            val xoDb = if (!isXoverActive) 0f else when { hpf > 16f && f < hpf * 0.8f -> -12f; hpf > 16f && f < hpf -> -4f; f <= cut -> xGain; f <= cut * 1.45f -> xGain * 0.35f; else -> 0f }
+            val dl = dlmsViews.getOrNull(dlRng.indexOfFirst { i in it })
+            var mxDb = 0f; var mxOff = false
+            for (c in 0..4) { if (i in mxRng[c]) { val st = mixerViews.getOrNull(c); if (st != null) { if (st.isMuted || (solo && !st.isSolo)) mxOff = true else mxDb += st.faderDb } } }
+            val finalDb = if (dl?.isMuted == true || mxOff) -35f else (faderViews[i].valueDb + xoDb + (dl?.gainDb ?: 0f) + mxDb).coerceIn(-24f, 18f)
+            try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, f, finalDb)) } catch (_: Exception) {}
+        }
+    }
+    private fun syncMixer() { updateMasterDspChain() }
     private fun applyBandRange(s: Int, e: Int, db: Int) {
         for (i in s..e) { faderViews[i].valueDb = db.toFloat(); faderViews[i].invalidate() }
         updateMasterDspChain()
