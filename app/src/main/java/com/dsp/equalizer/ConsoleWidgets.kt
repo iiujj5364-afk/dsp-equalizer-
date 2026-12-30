@@ -107,6 +107,7 @@ class RotaryKnobView(context: Context, val title: String, val unit: String, var 
 }
 
 class XoverCurveView(context: Context) : View(context) {
+    var hpfHz = 25f
     var lowEndDb = 6.3f
     var cutoffHz = 80f
     var slopeOrder = 2
