@@ -108,7 +108,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateAudioRouteInfo();loadState() {
+    private fun updateAudioRouteInfo() {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         var bt = false; var wired = false; var activeName = "Phone speaker"
         for (d in am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
