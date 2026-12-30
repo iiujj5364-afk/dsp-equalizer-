@@ -235,7 +235,7 @@ class MainActivity : AppCompatActivity() {
     private fun startVisualLoop() {
         handler.post(object : Runnable {
             override fun run() {
-                rtaView.updateFft(if (isEngineOn) latestFft else null)
+                val rtaFft = latestFft?.copyOf(); if (rtaFft != null) { val mOff = mixerViews.getOrNull(5)?.isMuted == true; for (b in 0 until minOf(48, rtaFft.size / 2)) { val eqIdx = (b * 29 / 47); val boost = if (mOff) 0.05f else ((faderViews[eqIdx].valueDb + 15f) / 18f).coerceIn(0.2f, 2.2f); rtaFft[b * 2] = (rtaFft[b * 2] * boost).toInt().coerceIn(-127, 127).toByte() } }; rtaView.updateFft(if (isEngineOn) rtaFft else null)
                 val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager; val sig = if (latestFft != null) (latestFft!!.take(16).map { kotlin.math.abs(it.toInt()) }.average() / 70.0).toFloat().coerceIn(0f, 1f) else 0f; if (isEngineOn && (am.isMusicActive || sig > 0.08f)) {
                     val bassFactor = ((faderViews.getOrNull(2)?.valueDb ?: 0f) + 15f) / 30f
                     vuLeft.level = (0.35f + bassFactor * 0.45f + sig * 0.55f).coerceIn(0.1f, 1f)
