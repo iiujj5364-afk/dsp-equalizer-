@@ -174,11 +174,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncMixer() { val s=mixerViews.take(5).any{it.isSolo}; val r=listOf(0..4,5..10,11..20,21..29,14..24); mixerViews.getOrNull(5)?.let{m->try{dynamicsProcessing?.setInputGainAllChannelsTo(if(m.isMuted)-45f else m.faderDb)}catch(_:Exception){}}; val g=FloatArray(30){faderViews[it].valueDb}; val a=BooleanArray(30){true}; for(c in 0..4){val st=mixerViews.getOrNull(c)?:continue; val off=st.isMuted||(s&&!st.isSolo); for(b in r[c]){if(off)a[b]=false else if(a[b])g[b]=(g[b]+st.faderDb).coerceIn(-24f,18f)}}; for(i in 0..29)try{dynamicsProcessing?.setPreEqBandAllChannelsTo(i,DynamicsProcessing.EqBand(true,bandFrequencies[i],if(a[i])g[i] else -35f))}catch(_:Exception){} }
     private fun applyBandRange(s: Int, e: Int, db: Int) {
-        for (i in s..e) { faderViews[i].valueDb = db.toFloat(); faderViews[i].invalidate(); try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], db.toFloat())) } catch (_: Exception) {} }
+        for (i in s..e) { faderViews[i].valueDb = db.toFloat(); faderViews[i].invalidate() }; updateMasterDspChain()
     }
 
     private fun applyFullPreset(gains: IntArray, bass: Short) {
-        for (i in faderViews.indices) { val g = gains.getOrElse(i) { 0 }.toFloat(); faderViews[i].valueDb = g; faderViews[i].invalidate(); try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], g)) } catch (_: Exception) {} }
+        for (i in faderViews.indices) { val g = gains.getOrElse(i) { 0 }.toFloat(); faderViews[i].valueDb = g; faderViews[i].invalidate() }; updateMasterDspChain()
         try { bassBoost?.setStrength(bass) } catch (_: Exception) {}
     }
 
@@ -192,7 +192,7 @@ class MainActivity : AppCompatActivity() {
                 tabs.forEach { it.setTextColor(Color.parseColor("#90A4AE")) }
                 pages[idx].visibility = View.VISIBLE
                 btn.setTextColor(Color.parseColor("#FF5252"))
-                if (idx == 6) updateAudioRouteInfo();loadState()
+                if (idx == 6) updateAudioRouteInfo()
             }
         }
 
