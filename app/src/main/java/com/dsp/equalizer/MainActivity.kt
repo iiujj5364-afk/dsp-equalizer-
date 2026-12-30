@@ -141,11 +141,11 @@ class MainActivity : AppCompatActivity() {
             Triple("CH 4 • HIGH", "3.2kHz - 20kHz", "#00E5FF") to (21..29)
         ).forEach { (meta, range) ->
             val ch = DlmsChannelView(this, meta.first, meta.second, meta.third) { gain, muted ->
-                val target = if (muted) -30f else gain
                 for (i in range) {
-                    if (!muted) { faderViews[i].valueDb = gain; faderViews[i].invalidate() }
-                    try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], target)) } catch (_: Exception) {}
+                    faderViews[i].valueDb = if (muted) -15f else gain
+                    faderViews[i].invalidate()
                 }
+                syncMixer()
             }
             ch.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(4, 2, 4, 2) }
             dlmsViews.add(ch); dlmsBox.addView(ch)
