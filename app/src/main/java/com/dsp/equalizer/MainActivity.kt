@@ -159,7 +159,7 @@ class MainActivity : AppCompatActivity() {
         listOf(knobHpf, knobLowEnd, knobCutoff).forEach { k -> k.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(3, 0, 3, 0) }; xKnobs.addView(k) }
 
         rtaView = RtaAnalyzerView(this); findViewById<FrameLayout>(R.id.pageRta).addView(rtaView)
-        signalView = SignalRouteView(this); findViewById<FrameLayout>(R.id.pageSignal).addView(signalView); updateAudioRouteInfo();loadState()
+        signalView = SignalRouteView(this); findViewById<FrameLayout>(R.id.pageSignal).addView(signalView); updateAudioRouteInfo()
 
         val knobRow = findViewById<LinearLayout>(R.id.knobRowContainer)
         listOf(
@@ -174,14 +174,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncMixer() { val s=mixerViews.take(5).any{it.isSolo}; val r=listOf(0..4,5..10,11..20,21..29,14..24); mixerViews.getOrNull(5)?.let{m->try{dynamicsProcessing?.setInputGainAllChannelsTo(if(m.isMuted)-45f else m.faderDb)}catch(_:Exception){}}; val g=FloatArray(30){faderViews[it].valueDb}; val a=BooleanArray(30){true}; for(c in 0..4){val st=mixerViews.getOrNull(c)?:continue; val off=st.isMuted||(s&&!st.isSolo); for(b in r[c]){if(off)a[b]=false else if(a[b])g[b]=(g[b]+st.faderDb).coerceIn(-24f,18f)}}; for(i in 0..29)try{dynamicsProcessing?.setPreEqBandAllChannelsTo(i,DynamicsProcessing.EqBand(true,bandFrequencies[i],if(a[i])g[i] else -35f))}catch(_:Exception){} }
     private fun applyBandRange(s: Int, e: Int, db: Int) {
-        for (i in s..e) { faderViews[i].valueDb = db.toFloat(); faderViews[i].invalidate() }; updateMasterDspChain()
+        for (i in s..e) { faderViews[i].valueDb = db.toFloat(); faderViews[i].invalidate() }
+        updateMasterDspChain()
     }
-
     private fun applyFullPreset(gains: IntArray, bass: Short) {
-        for (i in faderViews.indices) { val g = gains.getOrElse(i) { 0 }.toFloat(); faderViews[i].valueDb = g; faderViews[i].invalidate() }; updateMasterDspChain()
+        for (i in faderViews.indices) { val g = gains.getOrElse(i) { 0 }.toFloat(); faderViews[i].valueDb = g; faderViews[i].invalidate() }
+        updateMasterDspChain()
         try { bassBoost?.setStrength(bass) } catch (_: Exception) {}
     }
-
     private fun setupTabsAndControls() {
         val pages = listOf<View>(findViewById(R.id.pageEq), findViewById(R.id.pageMixer), findViewById(R.id.pageDlms), findViewById(R.id.pageXover), findViewById(R.id.pageRta), findViewById(R.id.pageCon), findViewById(R.id.pageSignal))
         val tabs = listOf<Button>(findViewById(R.id.tabEq), findViewById(R.id.tabMixer), findViewById(R.id.tabDlms), findViewById(R.id.tabXover), findViewById(R.id.tabRta), findViewById(R.id.tabCon), findViewById(R.id.tabSignal))
@@ -223,7 +223,7 @@ class MainActivity : AppCompatActivity() {
             btnPower.setTextColor(if (isEngineOn) Color.parseColor("#00E676") else Color.parseColor("#FF5252"))
             txtStatus.text = if (isEngineOn) "GLOBAL • SESSION 0 • OK" else "DSP BYPASSED"
             txtStatus.setTextColor(if (isEngineOn) Color.parseColor("#00E676") else Color.parseColor("#FF5252"))
-            updateAudioRouteInfo();loadState()
+            updateAudioRouteInfo()
         }
 
         findViewById<Button>(R.id.btnFlat).setOnClickListener { applyFullPreset(IntArray(30) { 0 }, 0); tabs[0].performClick() }
