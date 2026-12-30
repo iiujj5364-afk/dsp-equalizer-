@@ -96,18 +96,7 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) { e.printStackTrace() }
     }
 
-    private fun applyXoverCurve() {
-        if (!isXoverActive) return
-        val cut = xoverCurve.cutoffHz
-        val gain = xoverCurve.lowEndDb
-        for (i in bandFrequencies.indices) {
-            val f = bandFrequencies[i]
-            val targetDb = if (f <= cut) gain else if (f <= cut * 1.5f) gain * 0.4f else 0f
-            faderViews[i].valueDb = targetDb; faderViews[i].invalidate()
-            try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, f, targetDb)) } catch (_: Exception) {}
-        }
-    }
-
+    private fun applyXoverCurve() { updateMasterDspChain() }
     private fun updateAudioRouteInfo() {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         var bt = false; var wired = false; var activeName = "Phone speaker"
@@ -139,14 +128,8 @@ class MainActivity : AppCompatActivity() {
             Triple("CH 2 • LOW", "100Hz - 250Hz", "#FFAB00") to (6..10),
             Triple("CH 3 • MID", "315Hz - 2.5kHz", "#00E676") to (11..20),
             Triple("CH 4 • HIGH", "3.2kHz - 20kHz", "#00E5FF") to (21..29)
-        ).forEach { (meta, range) ->
-            val ch = DlmsChannelView(this, meta.first, meta.second, meta.third) { gain, muted ->
-                for (i in range) {
-                    faderViews[i].valueDb = if (muted) -15f else gain
-                    faderViews[i].invalidate()
-                }
-                syncMixer()
-            }
+        ).forEach { (meta, _) ->
+            val ch = DlmsChannelView(this, meta.first, meta.second, meta.third) { _, _ -> updateMasterDspChain() }
             ch.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(4, 2, 4, 2) }
             dlmsViews.add(ch); dlmsBox.addView(ch)
         }
