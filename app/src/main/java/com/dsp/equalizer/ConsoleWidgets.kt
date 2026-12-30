@@ -7,7 +7,7 @@ import android.view.View
 import kotlin.math.*
 
 class StudioFaderView(context: Context, val freqLabel: String, val onValueChange: (Float) -> Unit) : View(context) {
-    var valueDb = 0f
+    var valueDb = 0f; var isLocked = false
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val capPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -36,7 +36,7 @@ class StudioFaderView(context: Context, val freqLabel: String, val onValueChange
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
-        if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE) {
+        if (!isLocked && (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE)) {
             val norm = ((event.y - 24f) / (height - 48f)).coerceIn(0f, 1f)
             valueDb = ((1f - norm) * 30f - 15f).roundToInt().toFloat()
             onValueChange(valueDb); invalidate()
@@ -46,21 +46,25 @@ class StudioFaderView(context: Context, val freqLabel: String, val onValueChange
 }
 
 class SideVuChannelView(context: Context, val sideLabel: String) : View(context) {
-    var level = 0.65f
+    var level = 0f; var peak = 0f; var clipHold = 0
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
-
-    override fun onDraw(canvas: Canvas) {
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    override fun onDraw(cv: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        paint.color = Color.parseColor("#161B22"); canvas.drawRect(0f, 0f, w, h, paint)
-        textPaint.textSize = 16f; textPaint.color = Color.parseColor("#90A4AE"); canvas.drawText(sideLabel, w / 2f, 20f, textPaint)
-        val segments = 22; val topY = 30f; val botY = h - 24f; val segH = (botY - topY) / segments; val activeCount = (level * segments).toInt()
-        for (i in 0 until segments) {
+        if (level > peak) peak = level else peak = (peak - 0.015f).coerceAtLeast(level)
+        if (level > 0.90f) clipHold = 22 else if (clipHold > 0) clipHold--
+        paint.color = Color.parseColor("#161B22"); cv.drawRect(0f, 0f, w, h, paint)
+        tp.textSize = 15f; tp.color = Color.parseColor("#90A4AE"); cv.drawText(sideLabel, w / 2f, 20f, tp)
+        val segs = 22; val topY = 30f; val botY = h - 24f; val segH = (botY - topY) / segs
+        val act = (level * segs).toInt(); val pkIdx = (peak * segs).toInt().coerceIn(0, segs - 1)
+        for (i in 0 until segs) {
             val y1 = botY - (i + 1) * segH + 1.5f; val y2 = botY - i * segH - 1.5f
-            paint.color = if (i < activeCount) when { i < 14 -> Color.parseColor("#00E676"); i < 19 -> Color.parseColor("#FFEA00"); else -> Color.parseColor("#FF1744") } else Color.parseColor("#212832")
-            canvas.drawRoundRect(7f, y1, w - 7f, y2, 2f, 2f, paint)
+            paint.color = if (i < act || (i == pkIdx && peak > 0.05f)) (if (i < 14) Color.parseColor("#00E676") else if (i < 19) Color.parseColor("#FFEA00") else Color.parseColor("#FF1744")) else Color.parseColor("#212832")
+            cv.drawRoundRect(7f, y1, w - 7f, y2, 2f, 2f, paint)
         }
-        textPaint.textSize = 15f; textPaint.color = if (level > 0.92f) Color.parseColor("#FF1744") else Color.parseColor("#00E5FF"); canvas.drawText(if (level > 0.92f) "CLIP" else "+0 dB", w / 2f, h - 6f, textPaint)
+        if (clipHold > 0) { paint.color = Color.parseColor("#D50000"); cv.drawRoundRect(4f, h - 21f, w - 4f, h - 3f, 3f, 3f, paint) }
+        tp.textSize = 14f; tp.color = if (clipHold > 0) Color.WHITE else Color.parseColor("#00E5FF")
+        cv.drawText(if (clipHold > 0) "CLIP!" else "+0 dB", w / 2f, h - 7f, tp)
     }
 }
 
@@ -230,44 +234,47 @@ class RtaAnalyzerView(context: Context) : View(context) {
     }
 }
 
-class DlmsChannelView(context: Context, val chName: String, val freqRange: String, val accentHex: String, val onGainChange: (Float, Boolean) -> Unit) : View(context) {
-    var gainDb = 0f; var isMuted = false; var dly = 0; var ph = false; var isPhase180 = false; var delayMs = 0f; var meterLevel = 0.5f
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-
-    override fun onDraw(canvas: Canvas) {
+class DlmsChannelView(context: Context, val chName: String, val freqRange: String, val accentHex: String, val onStateChange: (Float, Boolean, Int, Boolean, Boolean) -> Unit) : View(context) {
+    var gainDb = 0f; var isMuted = false; var dly = 0; var ph = false; var limOn = true; var meterLevel = 0f
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG); private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    override fun onDraw(cv: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        paint.style = Paint.Style.FILL; paint.color = Color.parseColor("#131820"); canvas.drawRoundRect(4f, 4f, w - 4f, h - 4f, 8f, 8f, paint)
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = Color.parseColor(if (isMuted) "#37474F" else accentHex); canvas.drawRoundRect(4f, 4f, w - 4f, h - 4f, 8f, 8f, paint)
-        paint.style = Paint.Style.FILL; textPaint.typeface = Typeface.DEFAULT_BOLD; textPaint.textSize = 20f; textPaint.color = Color.parseColor(accentHex); canvas.drawText(chName, w / 2f, 28f, textPaint)
-        textPaint.typeface = Typeface.DEFAULT; textPaint.textSize = 14f; textPaint.color = Color.parseColor("#90A4AE"); canvas.drawText("$freqRange • ${dly}ms • ${if(ph)"180°" else "0°"}", w / 2f, 46f, textPaint)
-
-        val muteRect = RectF(16f, 56f, w - 16f, 86f)
-        paint.color = Color.parseColor(if (isMuted) "#D50000" else "#1E2631"); canvas.drawRoundRect(muteRect, 5f, 5f, paint)
-        textPaint.typeface = Typeface.DEFAULT_BOLD; textPaint.textSize = 15f; textPaint.color = Color.WHITE; canvas.drawText(if (isMuted) "MUTED" else "ACTIVE", w / 2f, 76f, textPaint)
-
-        val trackTop = 104f; val trackBot = h - 44f; val trackH = trackBot - trackTop; val faderX = w * 0.38f; val meterX = w * 0.68f
-        paint.color = Color.parseColor("#080A0E"); canvas.drawRoundRect(faderX - 5f, trackTop, faderX + 5f, trackBot, 3f, 3f, paint)
-        val norm = (15f - gainDb) / 30f; val capY = trackTop + norm * trackH
-        paint.color = Color.parseColor("#546E7A"); canvas.drawRoundRect(faderX - 20f, capY - 12f, faderX + 20f, capY + 12f, 4f, 4f, paint)
-        paint.color = Color.parseColor(accentHex); canvas.drawRect(faderX - 18f, capY - 2f, faderX + 18f, capY + 2f, paint)
-
-        val segs = 14; val segH = trackH / segs; val activeSegs = if (isMuted) 0 else (meterLevel * segs).toInt()
+        paint.style = Paint.Style.FILL; paint.color = Color.parseColor("#131820"); cv.drawRoundRect(4f,4f,w-4f,h-4f,8f,8f,paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = Color.parseColor(if(isMuted)"#37474F" else accentHex); cv.drawRoundRect(4f,4f,w-4f,h-4f,8f,8f,paint)
+        paint.style = Paint.Style.FILL; tp.typeface = Typeface.DEFAULT_BOLD; tp.textSize = 18f; tp.color = Color.parseColor(accentHex); cv.drawText(chName, w/2f, 25f, tp)
+        tp.typeface = Typeface.DEFAULT; tp.textSize = 12f; tp.color = Color.parseColor("#90A4AE"); cv.drawText(freqRange, w/2f, 41f, tp)
+        val bw = (w - 28f) / 3f; val by1 = 48f; val by2 = 72f; tp.typeface = Typeface.DEFAULT_BOLD; tp.textSize = 12f
+        paint.color = Color.parseColor(if(ph)"#FF6D00" else "#1E2631"); cv.drawRoundRect(10f,by1,10f+bw,by2,4f,4f,paint)
+        tp.color = Color.WHITE; cv.drawText(if(ph)"180°" else "0°", 10f+bw/2f, by2-7f, tp)
+        paint.color = Color.parseColor(if(dly>0)"#0288D1" else "#1E2631"); cv.drawRoundRect(14f+bw,by1,14f+bw*2f,by2,4f,4f,paint)
+        cv.drawText("${dly}ms", 14f+bw*1.5f, by2-7f, tp)
+        paint.color = Color.parseColor(if(limOn)"#00C853" else "#1E2631"); cv.drawRoundRect(18f+bw*2f,by1,w-10f,by2,4f,4f,paint)
+        cv.drawText("LIM", 18f+bw*2.5f, by2-7f, tp)
+        paint.color = Color.parseColor(if(isMuted)"#D50000" else "#1E2631"); cv.drawRoundRect(12f,78f,w-12f,102f,5f,5f,paint)
+        tp.textSize = 14f; cv.drawText(if(isMuted)"MUTED" else "ACTIVE", w/2f, 95f, tp)
+        val tTop = 114f; val tBot = h - 38f; val tH = tBot - tTop; val fx = w * 0.36f; val mx = w * 0.68f
+        paint.color = Color.parseColor("#080A0E"); cv.drawRoundRect(fx-5f,tTop,fx+5f,tBot,3f,3f,paint)
+        val cy = tTop + ((15f - gainDb) / 30f) * tH
+        paint.color = Color.parseColor("#546E7A"); cv.drawRoundRect(fx-18f,cy-10f,fx+18f,cy+10f,4f,4f,paint)
+        paint.color = Color.parseColor(accentHex); cv.drawRect(fx-16f,cy-2f,fx+16f,cy+2f,paint)
+        val segs = 14; val sh = tH / segs; val act = if(isMuted) 0 else (meterLevel * segs).toInt()
         for (i in 0 until segs) {
-            val y1 = trackBot - (i + 1) * segH + 2f; val y2 = trackBot - i * segH - 2f
-            paint.color = if (i < activeSegs) when { i < 9 -> Color.parseColor("#00E676"); i < 12 -> Color.parseColor("#FFEA00"); else -> Color.parseColor("#FF1744") } else Color.parseColor("#1D242E")
-            canvas.drawRoundRect(meterX - 10f, y1, meterX + 10f, y2, 2f, 2f, paint)
+            paint.color = if(i < act) (if(i<9) Color.parseColor("#00E676") else if(i<12) Color.parseColor("#FFEA00") else Color.parseColor("#FF1744")) else Color.parseColor("#1D242E")
+            cv.drawRoundRect(mx-9f, tBot-(i+1)*sh+2f, mx+9f, tBot-i*sh-2f, 2f, 2f, paint)
         }
-        textPaint.textSize = 17f; textPaint.color = if (isMuted) Color.parseColor("#FF5252") else Color.parseColor("#00E676")
-        canvas.drawText(if (isMuted) "MUTE" else "${if (gainDb > 0) "+" else ""}${gainDb.toInt()} dB", w / 2f, h - 14f, textPaint)
+        tp.textSize = 16f; tp.color = if(isMuted) Color.parseColor("#FF5252") else Color.parseColor("#00E676")
+        cv.drawText(if(isMuted)"MUTE" else "${if(gainDb>0)"+" else ""}${gainDb.toInt()} dB", w/2f, h-12f, tp)
     }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
+    override fun onTouchEvent(e: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
-        if (event.y < 52f && event.action == MotionEvent.ACTION_DOWN) { if (event.x < width/2f) ph = !ph else dly = (dly + 2) % 22; invalidate(); return true }; if (event.action == MotionEvent.ACTION_DOWN && event.y in 52f..92f) { isMuted = !isMuted; onGainChange(gainDb, isMuted); invalidate(); return true }
-        if (event.y > 95f && (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE)) {
-            val norm = ((event.y - 104f) / (height - 148f)).coerceIn(0f, 1f)
-            gainDb = ((1f - norm) * 30f - 15f).roundToInt().toFloat(); onGainChange(gainDb, isMuted); invalidate()
+        if (e.action == MotionEvent.ACTION_DOWN && e.y in 44f..76f) {
+            val th = width / 3f; when { e.x < th -> ph = !ph; e.x < th*2f -> dly = (dly + 2) % 22; else -> limOn = !limOn }
+            onStateChange(gainDb, isMuted, dly, ph, limOn); invalidate(); return true
+        }
+        if (e.action == MotionEvent.ACTION_DOWN && e.y in 77f..106f) { isMuted = !isMuted; onStateChange(gainDb, isMuted, dly, ph, limOn); invalidate(); return true }
+        if (e.y > 108f && (e.action == MotionEvent.ACTION_DOWN || e.action == MotionEvent.ACTION_MOVE)) {
+            gainDb = ((1f - ((e.y - 114f) / (height - 152f)).coerceIn(0f, 1f)) * 30f - 15f).roundToInt().toFloat()
+            onStateChange(gainDb, isMuted, dly, ph, limOn); invalidate()
         }
         return true
     }

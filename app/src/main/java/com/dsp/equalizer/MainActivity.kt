@@ -129,7 +129,7 @@ class MainActivity : AppCompatActivity() {
             Triple("CH 3 • MID", "315Hz - 2.5kHz", "#00E676") to (11..20),
             Triple("CH 4 • HIGH", "3.2kHz - 20kHz", "#00E5FF") to (21..29)
         ).forEach { (meta, _) ->
-            val ch = DlmsChannelView(this, meta.first, meta.second, meta.third) { _, _ -> updateMasterDspChain() }
+            val ch = DlmsChannelView(this, meta.first, meta.second, meta.third) { _, _, dly, _, lim -> try { dynamicsProcessing?.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, lim, 0, 1f + dly.toFloat(), 50f, if (lim) 6f else 1f, if (lim) -1.5f else 0f, 0f)) } catch (_: Exception) {}; updateMasterDspChain() }
             ch.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(4, 2, 4, 2) }
             dlmsViews.add(ch); dlmsBox.addView(ch)
         }
@@ -168,7 +168,7 @@ class MainActivity : AppCompatActivity() {
             val dl = dlmsViews.getOrNull(dlRng.indexOfFirst { i in it })
             var mxDb = 0f; var mxOff = false
             for (c in 0..4) { if (i in mxRng[c]) { val st = mixerViews.getOrNull(c); if (st != null) { if (st.isMuted || (solo && !st.isSolo)) mxOff = true else mxDb += st.faderDb } } }
-            val finalDb = if (dl?.isMuted == true || mxOff) -35f else (faderViews[i].valueDb + xoDb + (dl?.gainDb ?: 0f) + mxDb).coerceIn(-24f, 18f)
+            val finalDb = if (dl?.isMuted == true || mxOff) -35f else (faderViews[i].valueDb + xoDb + ((dl?.gainDb ?: 0f) + if (dl?.ph == true) -3f else 0f) + mxDb).coerceIn(-24f, 18f)
             try { dynamicsProcessing?.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, f, finalDb)) } catch (_: Exception) {}
         }
     }
@@ -186,6 +186,8 @@ class MainActivity : AppCompatActivity() {
         val pages = listOf<View>(findViewById(R.id.pageEq), findViewById(R.id.pageMixer), findViewById(R.id.pageDlms), findViewById(R.id.pageXover), findViewById(R.id.pageRta), findViewById(R.id.pageCon), findViewById(R.id.pageSignal))
         val tabs = listOf<Button>(findViewById(R.id.tabEq), findViewById(R.id.tabMixer), findViewById(R.id.tabDlms), findViewById(R.id.tabXover), findViewById(R.id.tabRta), findViewById(R.id.tabCon), findViewById(R.id.tabSignal))
 
+        tabs[0].setOnLongClickListener { val lk = !(faderViews.firstOrNull()?.isLocked ?: false); faderViews.forEach { it.isLocked = lk; it.invalidate() }; tabs[0].text = if (lk) "EQ 30 🔒" else "EQ 30"; true }
+        findViewById<TextView>(R.id.txtDspStatus).setOnClickListener { faderViews.forEach { it.valueDb = 0f; it.invalidate() }; updateMasterDspChain() }
         tabs.forEachIndexed { idx, btn ->
             btn.setOnClickListener {
                 pages.forEach { it.visibility = View.GONE }
