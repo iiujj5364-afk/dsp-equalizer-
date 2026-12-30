@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun initAudioEngine() {
         try {
-            val config = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, 30, false, 0, true, 30, true).build()
+            val config = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, 30, true, 3, true, 30, true).build()
             dynamicsProcessing = DynamicsProcessing(0, 0, config).apply {
                 enabled = true
                 for (i in bandFrequencies.indices) setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, bandFrequencies[i], 0f))
@@ -156,6 +156,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun oldSyncMixer() { val s=mixerViews.take(5).any{it.isSolo}; val r=listOf(0..4,5..10,11..20,21..29,14..24); mixerViews.getOrNull(5)?.let{m->try{dynamicsProcessing?.setInputGainAllChannelsTo(if(m.isMuted)-45f else m.faderDb)}catch(_:Exception){}}; val g=FloatArray(30){faderViews[it].valueDb}; val a=BooleanArray(30){true}; for(c in 0..4){val st=mixerViews.getOrNull(c)?:continue; val off=st.isMuted||(s&&!st.isSolo); for(b in r[c]){if(off)a[b]=false else if(a[b])g[b]=(g[b]+st.faderDb).coerceIn(-24f,18f)}}; for(i in 0..29)try{dynamicsProcessing?.setPreEqBandAllChannelsTo(i,DynamicsProcessing.EqBand(true,bandFrequencies[i],if(a[i])g[i] else -35f))}catch(_:Exception){} }
+    private var compMode = 0
+    private fun applyCompressor(m: Int) {
+        val on = m > 0; val r = when(m){1->2.5f; 2->4f; 3->7f; else->1f}; val th = when(m){1->-12f; 2->-16f; 3->-22f; else->0f}; val pg = when(m){1->2f; 2->3.5f; 3->5f; else->0f}
+        val cuts = floatArrayOf(250f, 4000f, 20000f)
+        for (b in 0..2) try { dynamicsProcessing?.setMbcBandAllChannelsTo(b, DynamicsProcessing.MbcBand(on, cuts[b], 12f, 80f, r, th, 6f, -35f, 1.5f, 0f, pg)) } catch (_: Exception) {}
+    }
     private fun updateMasterDspChain() {
         val solo = mixerViews.take(5).any { it.isSolo }
         val mxRng = listOf(0..4, 5..10, 11..20, 21..29, 14..24)
@@ -219,6 +225,12 @@ class MainActivity : AppCompatActivity() {
 
         val btnPower = findViewById<Button>(R.id.btnPower)
         val txtStatus = findViewById<TextView>(R.id.txtDspStatus)
+        val topBar = txtStatus.parent as LinearLayout
+        val btnComp = Button(this).apply { text = "COMP: OFF"; textSize = 11f; setTextColor(Color.parseColor("#90A4AE")); setBackgroundColor(Color.parseColor("#161B22")) }
+        val modes = arrayOf("COMP: OFF", "COMP: SOFT", "COMP: PUNCH", "COMP: HARD")
+        val cols = arrayOf("#90A4AE", "#40C4FF", "#00E676", "#FFAB00")
+        btnComp.setOnClickListener { compMode = (compMode + 1) % 4; btnComp.text = modes[compMode]; btnComp.setTextColor(Color.parseColor(cols[compMode])); applyCompressor(compMode) }
+        topBar.addView(btnComp, LinearLayout.LayoutParams(-2, -2).apply { setMargins(8, 0, 8, 0) })
         btnPower.setOnClickListener {
             isEngineOn = !isEngineOn; dynamicsProcessing?.enabled = isEngineOn; bassBoost?.enabled = isEngineOn
             btnPower.text = if (isEngineOn) "● DSP ON" else "○ DSP OFF"
