@@ -306,14 +306,31 @@ class MainActivity : AppCompatActivity() {
         }
         dlmsViews.forEachIndexed { i, d ->
             ed.putFloat("slot_${slot}_dl_g_$i", d.gainDb)
+            ed.putBoolean("slot_${slot}_dl_m_$i", d.isMuted)
             ed.putInt("slot_${slot}_dl_r_$i", d.rngIdx)
             ed.putBoolean("slot_${slot}_dl_p_$i", d.ph)
             ed.putInt("slot_${slot}_dl_d_$i", d.dly)
             ed.putBoolean("slot_${slot}_dl_l_$i", d.limOn)
         }
+        try {
+            val kr = findViewById<android.widget.LinearLayout>(R.id.knobRowContainer)
+            for (i in 0 until kr.childCount) {
+                val child = kr.getChildAt(i)
+                if (child is RotaryKnobView) {
+                    ed.putFloat("slot_${slot}_kb_$i", child.value)
+                }
+            }
+        } catch (_: Exception) {}
+        try {
+            ed.putBoolean("slot_${slot}_xo_act", isXoverActive)
+            ed.putFloat("slot_${slot}_xo_cut", xoverCurve.cutoffHz)
+            ed.putFloat("slot_${slot}_xo_hpf", xoverCurve.hpfHz)
+            ed.putFloat("slot_${slot}_xo_low", xoverCurve.lowEndDb)
+            ed.putInt("slot_${slot}_xo_ord", xoverCurve.slopeOrder)
+        } catch (_: Exception) {}
         ed.putInt("slot_${slot}_comp", compMode)
         ed.apply()
-        android.widget.Toast.makeText(this, "Preset berhasil disimpan ke Slot $slot!", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(this, "Semua setting tersimpan ke Slot $slot!", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun loadPresetSlot(slot: Int) {
@@ -330,14 +347,50 @@ class MainActivity : AppCompatActivity() {
         }
         dlmsViews.forEachIndexed { i, d ->
             d.gainDb = sp.getFloat("slot_${slot}_dl_g_$i", 0f)
-            d.rngIdx = sp.getInt("slot_${slot}_dl_r_$i", i)
+            d.isMuted = sp.getBoolean("slot_${slot}_dl_m_$i", false)
+            val savedIdx = sp.getInt("slot_${slot}_dl_r_$i", d.rngIdx)
+            d.rngIdx = savedIdx.coerceIn(0, d.freqPresets.lastIndex)
             d.ph = sp.getBoolean("slot_${slot}_dl_p_$i", false)
             d.dly = sp.getInt("slot_${slot}_dl_d_$i", 0)
             d.limOn = sp.getBoolean("slot_${slot}_dl_l_$i", true)
             d.invalidate()
         }
-        compMode = sp.getInt("slot_${slot}_comp", 0)
+        try {
+            val kr = findViewById<android.widget.LinearLayout>(R.id.knobRowContainer)
+            for (i in 0 until kr.childCount) {
+                val child = kr.getChildAt(i)
+                if (child is RotaryKnobView && sp.contains("slot_${slot}_kb_$i")) {
+                    val v = sp.getFloat("slot_${slot}_kb_$i", child.value)
+                    child.value = v
+                    child.onChange(v)
+                    child.invalidate()
+                }
+            }
+        } catch (_: Exception) {}
+        try {
+            if (sp.contains("slot_${slot}_xo_act")) {
+                isXoverActive = sp.getBoolean("slot_${slot}_xo_act", true)
+                xoverCurve.cutoffHz = sp.getFloat("slot_${slot}_xo_cut", xoverCurve.cutoffHz)
+                xoverCurve.hpfHz = sp.getFloat("slot_${slot}_xo_hpf", xoverCurve.hpfHz)
+                xoverCurve.lowEndDb = sp.getFloat("slot_${slot}_xo_low", xoverCurve.lowEndDb)
+                xoverCurve.slopeOrder = sp.getInt("slot_${slot}_xo_ord", xoverCurve.slopeOrder)
+                xoverCurve.invalidate()
+                findViewById<Button>(R.id.btnXoverBypass)?.apply {
+                    text = if (isXoverActive) "ACTIVE" else "BYPASS"
+                    setTextColor(android.graphics.Color.parseColor(if (isXoverActive) "#00E5FF" else "#FF5252"))
+                }
+            }
+        } catch (_: Exception) {}
+        compMode = sp.getInt("slot_${slot}_comp", 0).coerceIn(0, 3)
         applyCompressor(compMode)
+        try {
+            val modes = listOf("COMP: OFF", "COMP: SOFT", "COMP: PUNCH", "COMP: HARD")
+            val cols = listOf("#78909C", "#00E5FF", "#FFAB00", "#FF5252")
+            findViewById<Button>(R.id.btnComp)?.apply {
+                text = modes[compMode]
+                setTextColor(android.graphics.Color.parseColor(cols[compMode]))
+            }
+        } catch (_: Exception) {}
         try { syncMixer() } catch (_: Exception) {}
         try { updateMasterDspChain() } catch (_: Exception) {}
         android.widget.Toast.makeText(this, "Preset Slot $slot berhasil dimuat!", android.widget.Toast.LENGTH_SHORT).show()
