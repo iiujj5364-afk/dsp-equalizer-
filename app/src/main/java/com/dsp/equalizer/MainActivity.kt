@@ -157,10 +157,44 @@ class MainActivity : AppCompatActivity() {
 
     private fun oldSyncMixer() { val s=mixerViews.take(5).any{it.isSolo}; val r=listOf(0..4,5..10,11..20,21..29,14..24); mixerViews.getOrNull(5)?.let{m->try{dynamicsProcessing?.setInputGainAllChannelsTo(if(m.isMuted)-45f else m.faderDb)}catch(_:Exception){}}; val g=FloatArray(30){faderViews[it].valueDb}; val a=BooleanArray(30){true}; for(c in 0..4){val st=mixerViews.getOrNull(c)?:continue; val off=st.isMuted||(s&&!st.isSolo); for(b in r[c]){if(off)a[b]=false else if(a[b])g[b]=(g[b]+st.faderDb).coerceIn(-24f,18f)}}; for(i in 0..29)try{dynamicsProcessing?.setPreEqBandAllChannelsTo(i,DynamicsProcessing.EqBand(true,bandFrequencies[i],if(a[i])g[i] else -35f))}catch(_:Exception){} }
     private var compMode = 0
+    private var limEnabled = true
+    private var limAttack = 1f
+    private var limRelease = 50f
+    private var limRatio = 4f
+    private var limThresh = -1.5f
+    private var limPostGain = 0f
+
+    private var compCustom = false
+    private var compAttack = 12f
+    private var compRelease = 80f
+    private var compRatio = 3f
+    private var compThresh = -14f
+    private var compPostGain = 2.5f
+
+    private fun applyCustomLimiter() {
+        try {
+            dynamicsProcessing?.setLimiterAllChannelsTo(
+                DynamicsProcessing.Limiter(true, limEnabled, 0, limAttack, limRelease, limRatio, limThresh, limPostGain)
+            )
+        } catch (_: Exception) {}
+    }
+
     private fun applyCompressor(m: Int) {
-        val on = m > 0; val r = when(m){1->2.5f; 2->4f; 3->7f; else->1f}; val th = when(m){1->-12f; 2->-16f; 3->-22f; else->0f}; val pg = when(m){1->2f; 2->3.5f; 3->5f; else->0f}
+        if (m == 0 && !compCustom) {
+            val cuts = floatArrayOf(250f, 4000f, 20000f)
+            for (b in 0..2) try { dynamicsProcessing?.setMbcBandAllChannelsTo(b, DynamicsProcessing.MbcBand(false, cuts[b], 12f, 80f, 1f, 0f, 6f, -35f, 1.5f, 0f, 0f)) } catch (_: Exception) {}
+            return
+        }
+        if (!compCustom && m > 0) {
+            compRatio = when(m){1->2.5f; 2->4f; 3->7f; else->1f}
+            compThresh = when(m){1->-12f; 2->-16f; 3->-22f; else->0f}
+            compPostGain = when(m){1->2f; 2->3.5f; 3->5f; else->0f}
+            compAttack = 12f
+            compRelease = 80f
+        }
+        val on = (m > 0) || compCustom
         val cuts = floatArrayOf(250f, 4000f, 20000f)
-        for (b in 0..2) try { dynamicsProcessing?.setMbcBandAllChannelsTo(b, DynamicsProcessing.MbcBand(on, cuts[b], 12f, 80f, r, th, 6f, -35f, 1.5f, 0f, pg)) } catch (_: Exception) {}
+        for (b in 0..2) try { dynamicsProcessing?.setMbcBandAllChannelsTo(b, DynamicsProcessing.MbcBand(on, cuts[b], compAttack, compRelease, compRatio, compThresh, 6f, -35f, 1.5f, 0f, compPostGain)) } catch (_: Exception) {}
     }
     private fun updateMasterDspChain() {
         val solo = mixerViews.take(5).any { it.isSolo }
@@ -237,6 +271,7 @@ class MainActivity : AppCompatActivity() {
         val btnGen = Button(this).apply { text = "GEN"; textSize = 11f; setTextColor(Color.parseColor("#00E676")); setBackgroundColor(Color.parseColor("#161B22")) }
         btnGen.setOnClickListener { showToneGeneratorDialog() }
         findViewById<Button>(R.id.btnGenPreset)?.setOnClickListener { showToneGeneratorDialog() }
+        findViewById<Button>(R.id.btnDynPreset)?.setOnClickListener { showDynamicsDialog() }
         btnPower.setOnClickListener {
             isEngineOn = !isEngineOn; dynamicsProcessing?.enabled = isEngineOn; bassBoost?.enabled = isEngineOn
             btnPower.text = if (isEngineOn) "● DSP ON" else "○ DSP OFF"
@@ -333,6 +368,18 @@ class MainActivity : AppCompatActivity() {
             ed.putInt("slot_${slot}_xo_ord", xoverCurve.slopeOrder)
         } catch (_: Exception) {}
         ed.putInt("slot_${slot}_comp", compMode)
+        ed.putBoolean("slot_${slot}_lim_en", limEnabled)
+        ed.putFloat("slot_${slot}_lim_at", limAttack)
+        ed.putFloat("slot_${slot}_lim_rl", limRelease)
+        ed.putFloat("slot_${slot}_lim_rt", limRatio)
+        ed.putFloat("slot_${slot}_lim_th", limThresh)
+        ed.putFloat("slot_${slot}_lim_pg", limPostGain)
+        ed.putBoolean("slot_${slot}_cmp_cu", compCustom)
+        ed.putFloat("slot_${slot}_cmp_at", compAttack)
+        ed.putFloat("slot_${slot}_cmp_rl", compRelease)
+        ed.putFloat("slot_${slot}_cmp_rt", compRatio)
+        ed.putFloat("slot_${slot}_cmp_th", compThresh)
+        ed.putFloat("slot_${slot}_cmp_pg", compPostGain)
         ed.apply()
         android.widget.Toast.makeText(this, "Semua setting tersimpan ke Slot $slot!", android.widget.Toast.LENGTH_SHORT).show()
     }
@@ -386,6 +433,19 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {}
         compMode = sp.getInt("slot_${slot}_comp", 0).coerceIn(0, 3)
+        limEnabled = sp.getBoolean("slot_${slot}_lim_en", true)
+        limAttack = sp.getFloat("slot_${slot}_lim_at", 1f)
+        limRelease = sp.getFloat("slot_${slot}_lim_rl", 50f)
+        limRatio = sp.getFloat("slot_${slot}_lim_rt", 4f)
+        limThresh = sp.getFloat("slot_${slot}_lim_th", -1.5f)
+        limPostGain = sp.getFloat("slot_${slot}_lim_pg", 0f)
+        compCustom = sp.getBoolean("slot_${slot}_cmp_cu", false)
+        compAttack = sp.getFloat("slot_${slot}_cmp_at", 12f)
+        compRelease = sp.getFloat("slot_${slot}_cmp_rl", 80f)
+        compRatio = sp.getFloat("slot_${slot}_cmp_rt", 3f)
+        compThresh = sp.getFloat("slot_${slot}_cmp_th", -14f)
+        compPostGain = sp.getFloat("slot_${slot}_cmp_pg", 2.5f)
+        applyCustomLimiter()
         applyCompressor(compMode)
         try {
             val modes = listOf("COMP: OFF", "COMP: SOFT", "COMP: PUNCH", "COMP: HARD")
@@ -549,4 +609,84 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopToneGenerator() { isTonePlaying = false }
+
+    private fun showDynamicsDialog() {
+        try {
+            val ctx = this
+            val scroll = android.widget.ScrollView(ctx)
+            val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 24, 40, 20) }
+            scroll.addView(root)
+
+            fun addSlider(title: String, min: Float, max: Float, step: Float, initVal: Float, unit: String, onVal: (Float) -> Unit) {
+                val tv = android.widget.TextView(ctx).apply {
+                    text = "$title: ${String.format("%.1f", initVal)} $unit"
+                    textSize = 13f
+                    setPadding(0, 14, 0, 2)
+                }
+                val steps = ((max - min) / step).toInt()
+                val sb = android.widget.SeekBar(ctx).apply {
+                    this.max = steps
+                    progress = ((initVal - min) / step).toInt().coerceIn(0, steps)
+                    setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, b: Boolean) {
+                            val v = min + p * step
+                            tv.text = "$title: ${String.format("%.1f", v)} $unit"
+                            onVal(v)
+                        }
+                        override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                        override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+                    })
+                }
+                root.addView(tv); root.addView(sb)
+            }
+
+            val hdrLim = android.widget.TextView(ctx).apply {
+                text = "=== LIMITER MASTER ==="
+                textSize = 14f; setTextColor(Color.parseColor("#00E5FF"))
+            }
+            root.addView(hdrLim)
+
+            val btnLimToggle = Button(ctx).apply {
+                text = if (limEnabled) "LIMITER STATUS: ON" else "LIMITER STATUS: OFF"
+                setOnClickListener {
+                    limEnabled = !limEnabled
+                    text = if (limEnabled) "LIMITER STATUS: ON" else "LIMITER STATUS: OFF"
+                    applyCustomLimiter()
+                }
+            }
+            root.addView(btnLimToggle)
+
+            addSlider("Limiter Threshold", -24f, 0f, 0.5f, limThresh, "dB") { limThresh = it; applyCustomLimiter() }
+            addSlider("Limiter Ratio", 1f, 20f, 0.5f, limRatio, ":1") { limRatio = it; applyCustomLimiter() }
+            addSlider("Limiter Attack", 0.5f, 50f, 0.5f, limAttack, "ms") { limAttack = it; applyCustomLimiter() }
+            addSlider("Limiter Release", 10f, 500f, 5f, limRelease, "ms") { limRelease = it; applyCustomLimiter() }
+            addSlider("Limiter Post-Gain", 0f, 12f, 0.5f, limPostGain, "dB") { limPostGain = it; applyCustomLimiter() }
+
+            val hdrCmp = android.widget.TextView(ctx).apply {
+                text = "=== COMPRESSOR (MBC) ==="
+                textSize = 14f; setTextColor(Color.parseColor("#FFAB00")); setPadding(0, 24, 0, 4)
+            }
+            root.addView(hdrCmp)
+
+            addSlider("Comp Threshold", -30f, 0f, 0.5f, compThresh, "dB") { compThresh = it; compCustom = true; applyCompressor(compMode) }
+            addSlider("Comp Ratio", 1f, 12f, 0.5f, compRatio, ":1") { compRatio = it; compCustom = true; applyCompressor(compMode) }
+            addSlider("Comp Attack", 1f, 100f, 1f, compAttack, "ms") { compAttack = it; compCustom = true; applyCompressor(compMode) }
+            addSlider("Comp Release", 20f, 500f, 5f, compRelease, "ms") { compRelease = it; compCustom = true; applyCompressor(compMode) }
+            addSlider("Comp Make-up Gain", 0f, 10f, 0.5f, compPostGain, "dB") { compPostGain = it; compCustom = true; applyCompressor(compMode) }
+
+            android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("LIMITER & COMPRESSOR PRO")
+                .setView(scroll)
+                .setPositiveButton("SELESAI", null)
+                .setNeutralButton("RESET DEFAULT") { _, _ ->
+                    limEnabled = true; limAttack = 1f; limRelease = 50f; limRatio = 4f; limThresh = -1.5f; limPostGain = 0f
+                    compCustom = false; compMode = 0
+                    applyCustomLimiter(); applyCompressor(0)
+                }
+                .show()
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(this, "ERR DYN: " + e.message, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
 }
