@@ -275,10 +275,15 @@ class MainActivity : AppCompatActivity() {
         btnGen.setOnClickListener { showToneGeneratorDialog() }
         findViewById<Button>(R.id.btnGenPreset)?.setOnClickListener { showToneGeneratorDialog() }
         findViewById<Button>(R.id.btnDynPreset)?.setOnClickListener { showDynamicsDialog() }
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 202)
-            }
+        val needPerms = mutableListOf<String>()
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            needPerms.add(android.Manifest.permission.RECORD_AUDIO)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            needPerms.add(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (needPerms.isNotEmpty()) {
+            requestPermissions(needPerms.toTypedArray(), 202)
         }
         try {
             val svcIntent = android.content.Intent(this, DspKeepAliveService::class.java)
