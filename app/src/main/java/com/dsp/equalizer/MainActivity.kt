@@ -407,6 +407,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var isPinkNoise = false
 
     private fun showDlmsXoverDialog(dv: DlmsChannelView) {
+        try {
         val ctx = this
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 28, 40, 20) }
         val curRange = dv.activeRange
@@ -447,7 +448,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         root.addView(tvHpf); root.addView(sbHpf); root.addView(tvLpf); root.addView(sbLpf); root.addView(btnSlope)
-        android.app.AlertDialog.Builder(ctx)
+        android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("DLMS XOVER • ${dv.chName}")
             .setView(root)
             .setPositiveButton("TERAPKAN") { _, _ ->
@@ -460,6 +461,9 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("BATAL", null)
             .show()
+    }
+
+        } catch (e: Exception) { android.widget.Toast.makeText(this, "ERR DLMS: \${e.message}", android.widget.Toast.LENGTH_LONG).show() }
     }
 
     private fun showToneGeneratorDialog() {
@@ -503,7 +507,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         root.addView(tvFreq); root.addView(sbFreq); root.addView(quickRow); root.addView(btnMode); root.addView(btnPlay)
-        android.app.AlertDialog.Builder(ctx).setTitle("AUDIO TONE GENERATOR").setView(root).setPositiveButton("TUTUP", null).show()
+        android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("AUDIO TONE GENERATOR").setView(root).setPositiveButton("TUTUP", null).show()
     }
 
     private fun startToneGenerator() {
