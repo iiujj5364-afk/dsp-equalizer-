@@ -59,6 +59,8 @@
                 <Button android:id="@+id/btnHoreg" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="DJ HOREG" android:textSize="9sp" android:textColor="#FFFFFF" android:backgroundTint="#BF360C" android:layout_marginHorizontal="2dp" />
                 <Button android:id="@+id/btnKoplo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="DANGDUT KOPLO" android:textSize="9sp" android:textColor="#FFFFFF" android:backgroundTint="#00695C" android:layout_marginHorizontal="2dp" />
                 <Button android:id="@+id/btnVocal" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="CLEAR VOCAL" android:textSize="9sp" android:textColor="#FFFFFF" android:backgroundTint="#1565C0" android:layout_marginHorizontal="2dp" />
+        <Button android:id="@+id/btnSavePreset" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.85" android:text="SAVE" android:textSize="9sp" android:textStyle="bold" android:textColor="#FFFFFF" android:backgroundTint="#2E7D32" android:layout_marginHorizontal="2dp" />
+        <Button android:id="@+id/btnLoadPreset" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.85" android:text="LOAD" android:textSize="9sp" android:textStyle="bold" android:textColor="#FFFFFF" android:backgroundTint="#EF6C00" android:layout_marginHorizontal="2dp" />
             </LinearLayout>
             <LinearLayout android:id="@+id/knobRowContainer" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:layout_marginTop="4dp" />
         </LinearLayout>

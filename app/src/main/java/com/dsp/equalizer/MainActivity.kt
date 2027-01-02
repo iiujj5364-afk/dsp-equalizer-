@@ -231,6 +231,8 @@ class MainActivity : AppCompatActivity() {
         val cols = arrayOf("#90A4AE", "#40C4FF", "#00E676", "#FFAB00")
         btnComp.setOnClickListener { compMode = (compMode + 1) % 4; btnComp.text = modes[compMode]; btnComp.setTextColor(Color.parseColor(cols[compMode])); applyCompressor(compMode) }
         topBar.addView(btnComp, LinearLayout.LayoutParams(-2, -2).apply { setMargins(8, 0, 8, 0) })
+        findViewById<Button>(R.id.btnSavePreset)?.setOnClickListener { showPresetDialog(true) }
+        findViewById<Button>(R.id.btnLoadPreset)?.setOnClickListener { showPresetDialog(false) }
         btnPower.setOnClickListener {
             isEngineOn = !isEngineOn; dynamicsProcessing?.enabled = isEngineOn; bassBoost?.enabled = isEngineOn
             btnPower.text = if (isEngineOn) "● DSP ON" else "○ DSP OFF"
@@ -268,4 +270,77 @@ class MainActivity : AppCompatActivity() {
     private fun loadState(){val sp=getSharedPreferences("dsp_prefs",MODE_PRIVATE);if(!sp.contains("eq_0"))return;faderViews.forEachIndexed{i,v->v.valueDb=sp.getFloat("eq_$i",0f);v.invalidate()};mixerViews.forEachIndexed{i,m->m.faderDb=sp.getFloat("mx_$i",0f);m.isMuted=sp.getBoolean("mx_m_$i",false);m.isSolo=sp.getBoolean("mx_s_$i",false);m.invalidate()};syncMixer()}
     override fun onPause(){super.onPause();saveState()}
     override fun onDestroy() { super.onDestroy(); handler.removeCallbacksAndMessages(null); visualizer?.release(); dynamicsProcessing?.release(); bassBoost?.release() }
+
+    private fun showPresetDialog(isSave: Boolean) {
+        val sp = getSharedPreferences("dsp_presets", MODE_PRIVATE)
+        val slots = Array(5) { i ->
+            val slot = i + 1
+            val hasData = sp.contains("slot_${slot}_eq_0")
+            if (hasData) "PRESET SLOT $slot  [Tersimpan]" else "PRESET SLOT $slot  [Kosong]"
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (isSave) "SIMPAN PRESET KE SLOT" else "MUAT PRESET DARI SLOT")
+            .setItems(slots) { _, which ->
+                val slot = which + 1
+                if (isSave) {
+                    savePresetSlot(slot)
+                } else {
+                    if (!sp.contains("slot_${slot}_eq_0")) {
+                        android.widget.Toast.makeText(this, "Slot $slot masih kosong!", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        loadPresetSlot(slot)
+                    }
+                }
+            }
+            .setNegativeButton("BATAL", null)
+            .show()
+    }
+
+    private fun savePresetSlot(slot: Int) {
+        val ed = getSharedPreferences("dsp_presets", MODE_PRIVATE).edit()
+        faderViews.forEachIndexed { i, v -> ed.putFloat("slot_${slot}_eq_$i", v.valueDb) }
+        mixerViews.forEachIndexed { i, m ->
+            ed.putFloat("slot_${slot}_mx_$i", m.faderDb)
+            ed.putBoolean("slot_${slot}_mx_m_$i", m.isMuted)
+            ed.putBoolean("slot_${slot}_mx_s_$i", m.isSolo)
+        }
+        dlmsViews.forEachIndexed { i, d ->
+            ed.putFloat("slot_${slot}_dl_g_$i", d.gainDb)
+            ed.putInt("slot_${slot}_dl_r_$i", d.rngIdx)
+            ed.putBoolean("slot_${slot}_dl_p_$i", d.ph)
+            ed.putInt("slot_${slot}_dl_d_$i", d.dly)
+            ed.putBoolean("slot_${slot}_dl_l_$i", d.limOn)
+        }
+        ed.putInt("slot_${slot}_comp", compMode)
+        ed.apply()
+        android.widget.Toast.makeText(this, "Preset berhasil disimpan ke Slot $slot!", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun loadPresetSlot(slot: Int) {
+        val sp = getSharedPreferences("dsp_presets", MODE_PRIVATE)
+        faderViews.forEachIndexed { i, v ->
+            v.valueDb = sp.getFloat("slot_${slot}_eq_$i", 0f)
+            v.invalidate()
+        }
+        mixerViews.forEachIndexed { i, m ->
+            m.faderDb = sp.getFloat("slot_${slot}_mx_$i", 0f)
+            m.isMuted = sp.getBoolean("slot_${slot}_mx_m_$i", false)
+            m.isSolo = sp.getBoolean("slot_${slot}_mx_s_$i", false)
+            m.invalidate()
+        }
+        dlmsViews.forEachIndexed { i, d ->
+            d.gainDb = sp.getFloat("slot_${slot}_dl_g_$i", 0f)
+            d.rngIdx = sp.getInt("slot_${slot}_dl_r_$i", i)
+            d.ph = sp.getBoolean("slot_${slot}_dl_p_$i", false)
+            d.dly = sp.getInt("slot_${slot}_dl_d_$i", 0)
+            d.limOn = sp.getBoolean("slot_${slot}_dl_l_$i", true)
+            d.invalidate()
+        }
+        compMode = sp.getInt("slot_${slot}_comp", 0)
+        applyCompressor(compMode)
+        try { syncMixer() } catch (_: Exception) {}
+        try { updateMasterDspChain() } catch (_: Exception) {}
+        android.widget.Toast.makeText(this, "Preset Slot $slot berhasil dimuat!", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
 }
