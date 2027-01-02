@@ -239,7 +239,7 @@ class DlmsChannelView(context: Context, val chName: String, val freqPresets: Lis
     var customHpf = -1; var customLpf = -1; var slopeDb = 24
     var onHeaderClick: (() -> Unit)? = null
     val activeRange: IntRange get() = if (customHpf > 0 && customLpf > customHpf) (customHpf..customLpf) else freqPresets[rngIdx].second
-    val rangeLabel: String get() = if (customHpf > 0 && customLpf > customHpf) "${customHpf}-${customLpf}Hz (${slopeDb}dB)" else rangeLabel
+    val rangeLabel: String get() = if (customHpf > 0 && customLpf > customHpf) "${customHpf}-${customLpf}Hz (${slopeDb}dB)" else freqPresets[rngIdx].first
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG); private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     override fun onDraw(cv: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
