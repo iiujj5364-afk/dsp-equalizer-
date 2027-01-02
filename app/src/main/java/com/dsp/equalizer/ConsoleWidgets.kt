@@ -236,14 +236,17 @@ class RtaAnalyzerView(context: Context) : View(context) {
 
 class DlmsChannelView(context: Context, val chName: String, val freqPresets: List<Pair<String, IntRange>>, val accentHex: String, val onStateChange: (Float, Boolean, Int, Boolean, Boolean) -> Unit) : View(context) {
     var gainDb = 0f; var isMuted = false; var dly = 0; var ph = false; var limOn = true; var meterLevel = 0f; var rngIdx = 1
-    val activeRange get() = freqPresets[rngIdx].second
+    var customHpf = -1; var customLpf = -1; var slopeDb = 24
+    var onHeaderClick: (() -> Unit)? = null
+    val activeRange: IntRange get() = if (customHpf > 0 && customLpf > customHpf) (customHpf..customLpf) else freqPresets[rngIdx].second
+    val rangeLabel: String get() = if (customHpf > 0 && customLpf > customHpf) "${customHpf}-${customLpf}Hz (${slopeDb}dB)" else rangeLabel
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG); private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     override fun onDraw(cv: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         paint.style = Paint.Style.FILL; paint.color = Color.parseColor("#131820"); cv.drawRoundRect(4f,4f,w-4f,h-4f,8f,8f,paint)
         paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f; paint.color = Color.parseColor(if(isMuted)"#37474F" else accentHex); cv.drawRoundRect(4f,4f,w-4f,h-4f,8f,8f,paint)
         paint.style = Paint.Style.FILL; tp.typeface = Typeface.DEFAULT_BOLD; tp.textSize = 18f; tp.color = Color.parseColor(accentHex); cv.drawText(chName, w/2f, 25f, tp)
-        tp.typeface = Typeface.DEFAULT; tp.textSize = 12f; tp.color = Color.parseColor("#90A4AE"); tp.color = Color.parseColor("#40C4FF"); cv.drawText(freqPresets[rngIdx].first + " ▾", w/2f, 41f, tp)
+        tp.typeface = Typeface.DEFAULT; tp.textSize = 12f; tp.color = Color.parseColor("#90A4AE"); tp.color = Color.parseColor("#40C4FF"); cv.drawText(rangeLabel + " ▾", w/2f, 41f, tp)
         val bw = (w - 28f) / 3f; val by1 = 48f; val by2 = 72f; tp.typeface = Typeface.DEFAULT_BOLD; tp.textSize = 12f
         paint.color = Color.parseColor(if(ph)"#FF6D00" else "#1E2631"); cv.drawRoundRect(10f,by1,10f+bw,by2,4f,4f,paint)
         tp.color = Color.WHITE; cv.drawText(if(ph)"180°" else "0°", 10f+bw/2f, by2-7f, tp)
