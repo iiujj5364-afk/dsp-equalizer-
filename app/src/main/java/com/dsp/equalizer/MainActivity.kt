@@ -408,106 +408,111 @@ class MainActivity : AppCompatActivity() {
 
     private fun showDlmsXoverDialog(dv: DlmsChannelView) {
         try {
-        val ctx = this
-        val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 28, 40, 20) }
-        val curRange = dv.activeRange
-        var tmpHpf = curRange.first.coerceIn(20, 5000)
-        var tmpLpf = curRange.last.coerceIn(40, 20000)
-        var tmpSlope = dv.slopeDb
-        val tvHpf = android.widget.TextView(ctx).apply { text = "HPF (High-Pass): $tmpHpf Hz"; textSize = 14f }
-        val sbHpf = android.widget.SeekBar(ctx).apply {
-            max = 4980; progress = tmpHpf - 20
-            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, b: Boolean) {
-                    tmpHpf = p + 20
-                    if (tmpHpf >= tmpLpf) tmpLpf = (tmpHpf + 20).coerceAtMost(20000)
-                    tvHpf.text = "HPF (High-Pass): $tmpHpf Hz"
-                }
-                override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
-                override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
-            })
-        }
-        val tvLpf = android.widget.TextView(ctx).apply { text = "LPF (Low-Pass): $tmpLpf Hz"; textSize = 14f; setPadding(0, 24, 0, 0) }
-        val sbLpf = android.widget.SeekBar(ctx).apply {
-            max = 19960; progress = tmpLpf - 40
-            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, b: Boolean) {
-                    tmpLpf = (p + 40).coerceAtLeast(tmpHpf + 10)
-                    tvLpf.text = "LPF (Low-Pass): $tmpLpf Hz"
-                }
-                override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
-                override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
-            })
-        }
-        val slopes = arrayOf(12, 24, 36, 48)
-        val btnSlope = Button(ctx).apply {
-            text = "SLOPE: ${tmpSlope} dB/oct (Linkwitz-Riley)"
-            setOnClickListener {
-                tmpSlope = slopes[(slopes.indexOf(tmpSlope) + 1) % slopes.size]
+            val ctx = this
+            val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 28, 40, 20) }
+            val curRange = dv.activeRange
+            var tmpHpf = curRange.first.coerceIn(20, 5000)
+            var tmpLpf = curRange.last.coerceIn(40, 20000)
+            var tmpSlope = dv.slopeDb
+            val tvHpf = android.widget.TextView(ctx).apply { text = "HPF (High-Pass): $tmpHpf Hz"; textSize = 14f }
+            val sbHpf = android.widget.SeekBar(ctx).apply {
+                max = 4980; progress = tmpHpf - 20
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, b: Boolean) {
+                        tmpHpf = p + 20
+                        if (tmpHpf >= tmpLpf) tmpLpf = (tmpHpf + 20).coerceAtMost(20000)
+                        tvHpf.text = "HPF (High-Pass): $tmpHpf Hz"
+                    }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+                })
+            }
+            val tvLpf = android.widget.TextView(ctx).apply { text = "LPF (Low-Pass): $tmpLpf Hz"; textSize = 14f; setPadding(0, 24, 0, 0) }
+            val sbLpf = android.widget.SeekBar(ctx).apply {
+                max = 19960; progress = tmpLpf - 40
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, b: Boolean) {
+                        tmpLpf = (p + 40).coerceAtLeast(tmpHpf + 10)
+                        tvLpf.text = "LPF (Low-Pass): $tmpLpf Hz"
+                    }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+                })
+            }
+            val slopes = arrayOf(12, 24, 36, 48)
+            val btnSlope = Button(ctx).apply {
                 text = "SLOPE: ${tmpSlope} dB/oct (Linkwitz-Riley)"
+                setOnClickListener {
+                    tmpSlope = slopes[(slopes.indexOf(tmpSlope) + 1) % slopes.size]
+                    text = "SLOPE: ${tmpSlope} dB/oct (Linkwitz-Riley)"
+                }
             }
+            root.addView(tvHpf); root.addView(sbHpf); root.addView(tvLpf); root.addView(sbLpf); root.addView(btnSlope)
+            android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("DLMS XOVER • ${dv.chName}")
+                .setView(root)
+                .setPositiveButton("TERAPKAN") { _, _ ->
+                    dv.customHpf = tmpHpf; dv.customLpf = tmpLpf; dv.slopeDb = tmpSlope; dv.invalidate()
+                    try { updateMasterDspChain() } catch (_: Exception) {}
+                }
+                .setNeutralButton("PRESET DEFAULT") { _, _ ->
+                    dv.customHpf = -1; dv.customLpf = -1; dv.rngIdx = (dv.rngIdx + 1) % dv.freqPresets.size; dv.invalidate()
+                    try { updateMasterDspChain() } catch (_: Exception) {}
+                }
+                .setNegativeButton("BATAL", null)
+                .show()
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(this, "ERR: " + e.message, android.widget.Toast.LENGTH_LONG).show()
         }
-        root.addView(tvHpf); root.addView(sbHpf); root.addView(tvLpf); root.addView(sbLpf); root.addView(btnSlope)
-        android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("DLMS XOVER • ${dv.chName}")
-            .setView(root)
-            .setPositiveButton("TERAPKAN") { _, _ ->
-                dv.customHpf = tmpHpf; dv.customLpf = tmpLpf; dv.slopeDb = tmpSlope; dv.invalidate()
-                try { updateMasterDspChain() } catch (_: Exception) {}
-            }
-            .setNeutralButton("PRESET DEFAULT") { _, _ ->
-                dv.customHpf = -1; dv.customLpf = -1; dv.rngIdx = (dv.rngIdx + 1) % dv.freqPresets.size; dv.invalidate()
-                try { updateMasterDspChain() } catch (_: Exception) {}
-            }
-            .setNegativeButton("BATAL", null)
-            .show()
-    }
-
-        } catch (e: Exception) { android.widget.Toast.makeText(this, "ERR DLMS: ${e.message}", android.widget.Toast.LENGTH_LONG).show() }
     }
 
     private fun showToneGeneratorDialog() {
-        val ctx = this
-        val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 28, 40, 20) }
-        val tvFreq = android.widget.TextView(ctx).apply {
-            text = if (isPinkNoise) "MODE: PINK NOISE (RTA)" else "SINE WAVE: ${toneFreqHz.toInt()} Hz"; textSize = 15f
-        }
-        val sbFreq = android.widget.SeekBar(ctx).apply {
-            max = 19980; progress = (toneFreqHz.toInt() - 20).coerceIn(0, 19980)
-            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, b: Boolean) {
-                    toneFreqHz = (p + 20).toDouble()
-                    if (!isPinkNoise) tvFreq.text = "SINE WAVE: ${toneFreqHz.toInt()} Hz"
+        try {
+            val ctx = this
+            val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 28, 40, 20) }
+            val tvFreq = android.widget.TextView(ctx).apply {
+                text = if (isPinkNoise) "MODE: PINK NOISE (RTA)" else "SINE WAVE: ${toneFreqHz.toInt()} Hz"; textSize = 15f
+            }
+            val sbFreq = android.widget.SeekBar(ctx).apply {
+                max = 19980; progress = (toneFreqHz.toInt() - 20).coerceIn(0, 19980)
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, b: Boolean) {
+                        toneFreqHz = (p + 20).toDouble()
+                        if (!isPinkNoise) tvFreq.text = "SINE WAVE: ${toneFreqHz.toInt()} Hz"
+                    }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+                })
+            }
+            val quickRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 16, 0, 16) }
+            listOf(30, 40, 50, 60).forEach { hz ->
+                val b = Button(ctx).apply {
+                    text = "${hz}Hz"; textSize = 11f
+                    setOnClickListener { isPinkNoise = false; toneFreqHz = hz.toDouble(); sbFreq.progress = hz - 20; tvFreq.text = "SINE WAVE: ${hz} Hz" }
                 }
-                override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
-                override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
-            })
-        }
-        val quickRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 16, 0, 16) }
-        listOf(30, 40, 50, 60).forEach { hz ->
-            val b = Button(ctx).apply {
-                text = "${hz}Hz"; textSize = 11f
-                setOnClickListener { isPinkNoise = false; toneFreqHz = hz.toDouble(); sbFreq.progress = hz - 20; tvFreq.text = "SINE WAVE: ${hz} Hz" }
+                quickRow.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
             }
-            quickRow.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        val btnMode = Button(ctx).apply {
-            text = if (isPinkNoise) "GANTI KE SINE WAVE" else "GANTI KE PINK NOISE"
-            setOnClickListener {
-                isPinkNoise = !isPinkNoise
+            val btnMode = Button(ctx).apply {
                 text = if (isPinkNoise) "GANTI KE SINE WAVE" else "GANTI KE PINK NOISE"
-                tvFreq.text = if (isPinkNoise) "MODE: PINK NOISE (RTA)" else "SINE WAVE: ${toneFreqHz.toInt()} Hz"
+                setOnClickListener {
+                    isPinkNoise = !isPinkNoise
+                    text = if (isPinkNoise) "GANTI KE SINE WAVE" else "GANTI KE PINK NOISE"
+                    tvFreq.text = if (isPinkNoise) "MODE: PINK NOISE (RTA)" else "SINE WAVE: ${toneFreqHz.toInt()} Hz"
+                }
             }
-        }
-        val btnPlay = Button(ctx).apply {
-            text = if (isTonePlaying) "STOP GENERATOR" else "PLAY GENERATOR"
-            setOnClickListener {
-                if (isTonePlaying) { stopToneGenerator(); text = "PLAY GENERATOR" }
-                else { startToneGenerator(); text = "STOP GENERATOR" }
+            val btnPlay = Button(ctx).apply {
+                text = if (isTonePlaying) "STOP GENERATOR" else "PLAY GENERATOR"
+                setOnClickListener {
+                    if (isTonePlaying) { stopToneGenerator(); text = "PLAY GENERATOR" }
+                    else { startToneGenerator(); text = "STOP GENERATOR" }
+                }
             }
+            root.addView(tvFreq); root.addView(sbFreq); root.addView(quickRow); root.addView(btnMode); root.addView(btnPlay)
+            android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("AUDIO TONE GENERATOR").setView(root).setPositiveButton("TUTUP", null).show()
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(this, "ERR GEN: " + e.message, android.widget.Toast.LENGTH_LONG).show()
         }
-        root.addView(tvFreq); root.addView(sbFreq); root.addView(quickRow); root.addView(btnMode); root.addView(btnPlay)
-        android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("AUDIO TONE GENERATOR").setView(root).setPositiveButton("TUTUP", null).show()
     }
 
     private fun startToneGenerator() {
