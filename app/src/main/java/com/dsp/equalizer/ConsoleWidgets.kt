@@ -271,7 +271,7 @@ class DlmsChannelView(context: Context, val chName: String, val freqPresets: Lis
     }
     override fun onTouchEvent(e: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
-        if (e.action == MotionEvent.ACTION_DOWN && e.y in 28f..45f) { rngIdx = (rngIdx + 1) % freqPresets.size; onStateChange(gainDb, isMuted, dly, ph, limOn); invalidate(); return true }
+        if (e.action == MotionEvent.ACTION_DOWN && e.y < 46f) { onHeaderClick?.invoke(); return true }
         if (e.action == MotionEvent.ACTION_DOWN && e.y in 44f..76f) {
             val th = width / 3f; when { e.x < th -> ph = !ph; e.x < th*2f -> dly = (dly + 2) % 22; else -> limOn = !limOn }
             onStateChange(gainDb, isMuted, dly, ph, limOn); invalidate(); return true

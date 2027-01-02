@@ -236,7 +236,7 @@ class MainActivity : AppCompatActivity() {
         dlmsViews.forEach { dv -> dv.onHeaderClick = { showDlmsXoverDialog(dv) } }
         val btnGen = Button(this).apply { text = "GEN"; textSize = 11f; setTextColor(Color.parseColor("#00E676")); setBackgroundColor(Color.parseColor("#161B22")) }
         btnGen.setOnClickListener { showToneGeneratorDialog() }
-        topBar.addView(btnGen, LinearLayout.LayoutParams(-2, -2).apply { setMargins(8, 0, 8, 0) })
+        findViewById<Button>(R.id.btnGenPreset)?.setOnClickListener { showToneGeneratorDialog() }
         btnPower.setOnClickListener {
             isEngineOn = !isEngineOn; dynamicsProcessing?.enabled = isEngineOn; bassBoost?.enabled = isEngineOn
             btnPower.text = if (isEngineOn) "● DSP ON" else "○ DSP OFF"
