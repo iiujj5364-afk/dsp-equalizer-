@@ -151,12 +151,15 @@ class MainActivity : AppCompatActivity() {
             RotaryKnobView(this, "WIDENER", "%", 0.25f) { v -> applyBandRange(22, 27, (v * 8).toInt()) },
             RotaryKnobView(this, "TUBE DRIVE", "%", 0.50f) { v -> try { dynamicsProcessing?.setInputGainAllChannelsTo((v * 20f) - 10f) } catch (_: Exception) {} },
             RotaryKnobView(this, "BASS CTRL", "%", 0.40f) { v -> applyBandRange(3, 6, (v * 10).toInt()) },
-            RotaryKnobView(this, "LIMITER", "%", 0.80f) { v -> try { dynamicsProcessing?.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, v > 0.1f, 0, 1f, 50f, 4f, -6f + (v * 5f), 0f)) } catch (_: Exception) {} }
+            RotaryKnobView(this, "LIMITER", "%", 0.80f) { v -> try { dynamicsProcessing?.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, v > 0.1f, 0, 1f, 50f, 4f, -6f + (v * 5f), 0f)) } catch (_: Exception) {} },
+                RotaryKnobView(this, "SUB-SYNTH", "%", 0.0f) { v -> subSynthAmount = v }
         ).forEach { k -> k.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(3, 2, 3, 2) }; knobRow.addView(k) }
     }
 
     private fun oldSyncMixer() { val s=mixerViews.take(5).any{it.isSolo}; val r=listOf(0..4,5..10,11..20,21..29,14..24); mixerViews.getOrNull(5)?.let{m->try{dynamicsProcessing?.setInputGainAllChannelsTo(if(m.isMuted)-45f else m.faderDb)}catch(_:Exception){}}; val g=FloatArray(30){faderViews[it].valueDb}; val a=BooleanArray(30){true}; for(c in 0..4){val st=mixerViews.getOrNull(c)?:continue; val off=st.isMuted||(s&&!st.isSolo); for(b in r[c]){if(off)a[b]=false else if(a[b])g[b]=(g[b]+st.faderDb).coerceIn(-24f,18f)}}; for(i in 0..29)try{dynamicsProcessing?.setPreEqBandAllChannelsTo(i,DynamicsProcessing.EqBand(true,bandFrequencies[i],if(a[i])g[i] else -35f))}catch(_:Exception){} }
     private var compMode = 0
+    @Volatile private var subSynthAmount = 0f
+    private var subSynthEnv = 0f
     private var limEnabled = true
     private var limAttack = 1f
     private var limRelease = 50f
@@ -272,12 +275,29 @@ class MainActivity : AppCompatActivity() {
         btnGen.setOnClickListener { showToneGeneratorDialog() }
         findViewById<Button>(R.id.btnGenPreset)?.setOnClickListener { showToneGeneratorDialog() }
         findViewById<Button>(R.id.btnDynPreset)?.setOnClickListener { showDynamicsDialog() }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 202)
+            }
+        }
+        try {
+            val svcIntent = android.content.Intent(this, DspKeepAliveService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(svcIntent) else startService(svcIntent)
+        } catch (_: Exception) {}
         btnPower.setOnClickListener {
             isEngineOn = !isEngineOn; dynamicsProcessing?.enabled = isEngineOn; bassBoost?.enabled = isEngineOn
             btnPower.text = if (isEngineOn) "● DSP ON" else "○ DSP OFF"
             btnPower.setTextColor(if (isEngineOn) Color.parseColor("#00E676") else Color.parseColor("#FF5252"))
             txtStatus.text = if (isEngineOn) "GLOBAL • SESSION 0 • OK" else "DSP BYPASSED"
             txtStatus.setTextColor(if (isEngineOn) Color.parseColor("#00E676") else Color.parseColor("#FF5252"))
+            try {
+                val svcIntent = android.content.Intent(this, DspKeepAliveService::class.java)
+                if (isEngineOn) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(svcIntent) else startService(svcIntent)
+                } else {
+                    stopService(svcIntent)
+                }
+            } catch (_: Exception) {}
             updateAudioRouteInfo()
         }
 
@@ -290,7 +310,29 @@ class MainActivity : AppCompatActivity() {
     private fun startVisualLoop() {
         handler.post(object : Runnable {
             override fun run() {
-                val rtaFft = latestFft?.copyOf(); if (rtaFft != null) { val mOff = mixerViews.getOrNull(5)?.isMuted == true; for (b in 0 until minOf(48, rtaFft.size / 2)) { val eqIdx = (b * 29 / 47); val boost = if (mOff) 0.05f else ((faderViews[eqIdx].valueDb + 15f) / 18f).coerceIn(0.2f, 2.2f); rtaFft[b * 2] = (rtaFft[b * 2] * boost).toInt().coerceIn(-127, 127).toByte() } }; rtaView.updateFft(if (isEngineOn) rtaFft else null)
+                val rtaFft = latestFft?.copyOf(); if (rtaFft != null) { val mOff = mixerViews.getOrNull(5)?.isMuted == true; for (b in 0 until minOf(48, rtaFft.size / 2)) { val eqIdx = (b * 29 / 47); val boost = if (mOff) 0.05f else ((faderViews[eqIdx].valueDb + 15f) / 18f).coerceIn(0.2f, 2.2f); rtaFft[b * 2] = (rtaFft[b * 2] * boost).toInt().coerceIn(-127, 127).toByte() } }; if (isEngineOn && rtaFft != null && subSynthAmount > 0.02f) {
+                    var midBassEnergy = 0f
+                    for (bin in 3..minOf(6, rtaFft.size / 2 - 1)) {
+                        midBassEnergy += kotlin.math.abs(rtaFft[bin * 2].toInt()) / 128f
+                    }
+                    val targetEnv = (midBassEnergy / 3.5f).coerceIn(0f, 1f)
+                    subSynthEnv = if (targetEnv > subSynthEnv) (subSynthEnv * 0.4f + targetEnv * 0.6f) else (subSynthEnv * 0.85f + targetEnv * 0.15f)
+                    val synthBoostDb = subSynthEnv * subSynthAmount * 14f
+                    if (synthBoostDb > 0.2f) {
+                        for (b in 0..2) {
+                            val baseDb = faderViews.getOrNull(b)?.valueDb ?: 0f
+                            try {
+                                dynamicsProcessing?.setPreEqBandAllChannelsTo(
+                                    b, DynamicsProcessing.EqBand(true, bandFrequencies[b], (baseDb + synthBoostDb).coerceIn(-24f, 22f))
+                                )
+                            } catch (_: Exception) {}
+                        }
+                        for (b in 0..1) {
+                            rtaFft[b * 2] = (rtaFft[b * 2] * (1f + subSynthEnv * subSynthAmount * 0.8f)).toInt().coerceIn(-127, 127).toByte()
+                        }
+                    }
+                }
+                rtaView.updateFft(if (isEngineOn) rtaFft else null)
                 val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager; val sig = if (latestFft != null) (latestFft!!.take(16).map { kotlin.math.abs(it.toInt()) }.average() / 70.0).toFloat().coerceIn(0f, 1f) else 0f; if (isEngineOn && (am.isMusicActive || sig > 0.08f)) {
                     val bassFactor = ((faderViews.getOrNull(2)?.valueDb ?: 0f) + 15f) / 30f
                     vuLeft.level = (0.35f + bassFactor * 0.45f + sig * 0.55f).coerceIn(0.1f, 1f)
