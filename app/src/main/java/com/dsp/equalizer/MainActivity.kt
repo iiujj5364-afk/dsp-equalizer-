@@ -441,10 +441,10 @@ class MainActivity : AppCompatActivity() {
             }
             val slopes = arrayOf(12, 24, 36, 48)
             val btnSlope = Button(ctx).apply {
-                text = "SLOPE: ${tmpSlope} dB/oct (Linkwitz-Riley)"
+                text = "SLOPE: ${tmpSlope} dB/oct"
                 setOnClickListener {
                     tmpSlope = slopes[(slopes.indexOf(tmpSlope) + 1) % slopes.size]
-                    text = "SLOPE: ${tmpSlope} dB/oct (Linkwitz-Riley)"
+                    text = "SLOPE: ${tmpSlope} dB/oct"
                 }
             }
             root.addView(tvHpf); root.addView(sbHpf); root.addView(tvLpf); root.addView(sbLpf); root.addView(btnSlope)
@@ -549,5 +549,4 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopToneGenerator() { isTonePlaying = false }
-
 }
