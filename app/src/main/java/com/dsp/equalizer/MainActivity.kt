@@ -229,7 +229,7 @@ class MainActivity : AppCompatActivity() {
         val btnComp = Button(this).apply { text = "COMP: OFF"; textSize = 11f; setTextColor(Color.parseColor("#90A4AE")); setBackgroundColor(Color.parseColor("#161B22")) }
         val modes = arrayOf("COMP: OFF", "COMP: SOFT", "COMP: PUNCH", "COMP: HARD")
         val cols = arrayOf("#90A4AE", "#40C4FF", "#00E676", "#FFAB00")
-        btnComp.setOnClickListener { compMode = (compMode + 1) % 4; btnComp.text = modes[compMode]; btnComp.setTextColor(Color.parseColor(cols[compMode])); applyCompressor(compMode) }
+        btnComp.tag = "btnComp"; btnComp.setOnClickListener { compMode = (compMode + 1) % 4; btnComp.text = modes[compMode]; btnComp.setTextColor(Color.parseColor(cols[compMode])); applyCompressor(compMode) }
         topBar.addView(btnComp, LinearLayout.LayoutParams(-2, -2).apply { setMargins(8, 0, 8, 0) })
         findViewById<Button>(R.id.btnSavePreset)?.setOnClickListener { showPresetDialog(true) }
         findViewById<Button>(R.id.btnLoadPreset)?.setOnClickListener { showPresetDialog(false) }
@@ -317,7 +317,7 @@ class MainActivity : AppCompatActivity() {
             for (i in 0 until kr.childCount) {
                 val child = kr.getChildAt(i)
                 if (child is RotaryKnobView) {
-                    ed.putFloat("slot_${slot}_kb_$i", child.value)
+                    ed.putFloat("slot_${slot}_kb_$i", child.progress)
                 }
             }
         } catch (_: Exception) {}
@@ -360,9 +360,9 @@ class MainActivity : AppCompatActivity() {
             for (i in 0 until kr.childCount) {
                 val child = kr.getChildAt(i)
                 if (child is RotaryKnobView && sp.contains("slot_${slot}_kb_$i")) {
-                    val v = sp.getFloat("slot_${slot}_kb_$i", child.value)
-                    child.value = v
-                    child.onChange(v)
+                    val v = sp.getFloat("slot_${slot}_kb_$i", child.progress)
+                    child.progress = v
+                    child.onRotate(v)
                     child.invalidate()
                 }
             }
@@ -386,7 +386,7 @@ class MainActivity : AppCompatActivity() {
         try {
             val modes = listOf("COMP: OFF", "COMP: SOFT", "COMP: PUNCH", "COMP: HARD")
             val cols = listOf("#78909C", "#00E5FF", "#FFAB00", "#FF5252")
-            findViewById<Button>(R.id.btnComp)?.apply {
+            window.decorView.findViewWithTag<Button>("btnComp")?.apply {
                 text = modes[compMode]
                 setTextColor(android.graphics.Color.parseColor(cols[compMode]))
             }
