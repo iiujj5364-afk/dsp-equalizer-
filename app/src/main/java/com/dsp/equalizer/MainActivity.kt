@@ -463,7 +463,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-        } catch (e: Exception) { android.widget.Toast.makeText(this, "ERR DLMS: \${e.message}", android.widget.Toast.LENGTH_LONG).show() }
+        } catch (e: Exception) { android.widget.Toast.makeText(this, "ERR DLMS: ${e.message}", android.widget.Toast.LENGTH_LONG).show() }
     }
 
     private fun showToneGeneratorDialog() {
